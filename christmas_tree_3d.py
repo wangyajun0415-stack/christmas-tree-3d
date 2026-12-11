@@ -424,6 +424,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       .hud-br { right: 12px; bottom: 56px; }
       .cam-preview-wrap { width: 116px; height: 87px; }
     }
+    /* --- 手机优化 v2 --- */
+    html, body { height: 100vh; height: 100dvh; }
+    .mobile-controls { display: none; }
+    .touch-hint { display: none; }
+    .wechat-tip { display: none; position: fixed; top: calc(64px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 34; width: min(92vw, 420px); text-align: center; font-size: 12px; line-height: 1.6; color: #fce4a8; background: rgba(12, 26, 42, 0.92); border: 1px solid rgba(248, 216, 138, 0.55); border-radius: 12px; padding: 10px 12px; }
+    .wechat-tip.show { display: block; }
+    @media (pointer: coarse), (max-width: 640px) {
+      .mobile-controls { display: flex; position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 30; gap: 8px; }
+      .mobile-controls button { padding: 11px 14px; border-radius: 999px; border: 1px solid rgba(132, 248, 220, 0.6); background: rgba(8, 18, 32, 0.78); color: #ecfff9; font-size: 14px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+      .mobile-controls button:active { background: rgba(36, 118, 100, 0.8); }
+      .touch-hint { display: block; position: fixed; left: 50%; bottom: calc(62px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 20; white-space: nowrap; font-size: 12px; color: rgba(220, 242, 238, 0.85); background: rgba(8, 18, 32, 0.55); padding: 6px 12px; border-radius: 999px; pointer-events: none; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; }
+      .hud-br { bottom: calc(108px + env(safe-area-inset-bottom, 0px)); }
+      .hud-bl { bottom: calc(108px + env(safe-area-inset-bottom, 0px)); }
+      .gesture-banner { max-width: 92vw; white-space: normal; text-align: center; top: calc(12px + env(safe-area-inset-top, 0px)); font-size: 12px; line-height: 1.5; }
+    }
   </style>
 </head>
 <body>
@@ -434,6 +449,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="gesture-banner" id="gestureBanner">
     <span>✋ 点击此处授权摄像头，即可直接用手势控制圣诞树</span>
   </div>
+
+  <div class="wechat-tip" id="wechatTip">微信里摄像头用不了手势，点右上角···，选择“在浏览器中打开”，再点手势按钮就能用。现在手指拖动、点下面按钮也能玩 🎄</div>
 
   <!-- 左上角标题与倒计时 -->
   <div class="hud-tl">
@@ -491,6 +508,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       <button class="gesture-chip" id="togglePreviewBtn" title="显示或隐藏手势校准小窗">📷 校准窗</button>
       <div class="gesture-chip" id="gestureLiveBadge">✋ 张开散开 · ✊ 握拳聚合 · 👌 捏合看图</div>
     </div>
+  </div>
+
+  <!-- 手机触控兜底 -->
+  <div class="touch-hint" id="touchHint">👆 拖动旋转 · 双指捏合散开/聚合 · 点照片放大</div>
+  <div class="mobile-controls" id="mobileControls">
+    <button type="button" id="mScatterBtn">✦ 散开</button>
+    <button type="button" id="mGatherBtn">🎄 聚合</button>
+    <button type="button" id="mSpinBtn">↻ 转一圈</button>
+    <button type="button" id="mGalleryBtn">🖼 照片</button>
   </div>
 
   <!-- 回忆画廊弹窗 -->
@@ -554,6 +580,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       let gestureEngine = "none"; // "mediapipe" | "local_cv" | "none"
       let gestureStream = null;
       let showPreview = false;
+
+      // 手机优化 v2：检测微信 / 无摄像头环境，绝不让手势失败 = 页面不能用
+      const isCoarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+      const isMobileUA = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+      const isMobile = isCoarsePointer || isMobileUA;
+      const isWeChat = /MicroMessenger/i.test(navigator.userAgent || "");
+      const cameraSupported = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 
       // 手势防抖状态机（避免手抖误触）
       let pendingGesture = "";
@@ -1049,21 +1082,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         requestAnimationFrame(animate);
       }
 
-      // 鼠标/触控兜底交互
+      // 鼠标/触控兜底交互（手机：单指拖动旋转，双指捏合散开/聚合）
+      const activePointers = new Map();
+      let lastPinchDist = 0;
       canvas.addEventListener("pointerdown", (e) => {
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 2) { const pts = [...activePointers.values()]; lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y); isDragging = false; return; }
         isDragging = true; lastPtrX = ptrDownX = e.clientX; lastPtrY = ptrDownY = e.clientY;
       });
       window.addEventListener("pointermove", (e) => {
+        if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 2) { const pts = [...activePointers.values()]; const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y); if (lastPinchDist > 0) { targetScatter = Math.max(0, Math.min(1, targetScatter + (d - lastPinchDist) * 0.004)); const b2 = document.getElementById("scatterToggleBtn"); b2.textContent = targetScatter > 0.5 ? "❄ 聚合圣诞树" : "✦ 散开星空"; } lastPinchDist = d; return; }
         if (!isDragging) return;
         targetRotY += (e.clientX - lastPtrX) * 0.0085;
         targetPitch = Math.max(-0.42, Math.min(0.55, targetPitch + (e.clientY - lastPtrY) * 0.005));
         lastPtrX = e.clientX; lastPtrY = e.clientY;
       });
-      window.addEventListener("pointerup", (e) => {
+      function endPointer(e) {
+        const wasPinch = activePointers.size === 2;
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) lastPinchDist = 0;
+        if (wasPinch) { isDragging = false; return; }
         if (!isDragging) return;
         isDragging = false;
         if (Math.hypot(e.clientX - ptrDownX, e.clientY - ptrDownY) < 8) handleCanvasClick(e.clientX, e.clientY);
-      });
+      }
+      window.addEventListener("pointerup", endPointer);
+      window.addEventListener("pointercancel", endPointer);
 
       function handleCanvasClick(cx, cy) {
         if (focusedPhotoIdx !== -1) {
@@ -1146,13 +1192,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           "https://fastly.jsdelivr.net/npm/@mediapipe/hands/",
           "https://unpkg.com/@mediapipe/hands/"
         ];
-        for (const base of mirrors) {
-          try {
-            await loadScriptWithTimeout(base + "hands.js", 4000);
-            if (window.Hands) return base;
-          } catch (_) {}
-        }
-        return null;
+        // 手机优化 v2：三个镜像并行抢 2.5 秒，谁先成就用谁，不再一个一个等 12 秒
+        const attempts = mirrors.map(async (base) => { await loadScriptWithTimeout(base + "hands.js", 2500); if (window.Hands) return base; throw new Error("no Hands"); });
+        try { return await Promise.any(attempts); } catch (_) { return null; }
       }
 
       function classifyMediaPipeHand(lm) {
@@ -1250,7 +1292,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const banner = document.getElementById("gestureBanner");
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          setModeStatus("当前环境不支持摄像头 · 可直接拖拽旋转 / 点击照片放大");
+          setModeStatus("当前环境不支持摄像头 · 手指拖动 / 点下面按钮一样能玩");
           return;
         }
 
@@ -1508,13 +1550,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       window.addEventListener("resize", resize);
+      if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
       initSceneObjects();
       loadGreetingFromHash();
       resize();
       requestAnimationFrame(animate);
 
-      // 页面打开后自动启动摄像头手势控制（无需再手动找按钮）
-      setTimeout(() => startGestureControl(true), 500);
+      // 手机优化 v2：手机不自动要摄像头（会被拦截、微信里根本没有），等用户点手势按钮再开；桌面才自动开
+      if (isWeChat) { document.getElementById("wechatTip").classList.add("show"); setModeStatus("微信里摄像头不可用 · 手指拖动 / 点下面按钮一样能玩"); }
+      else if (!cameraSupported) { setModeStatus("当前环境不支持摄像头 · 手指拖动 / 点下面按钮一样能玩"); }
+      else if (isMobile) { setModeStatus("点右下角 ✋ 或顶部横幅，授权摄像头开启手势 · 不授权也能拖动玩"); document.getElementById("gestureBanner").classList.add("show"); }
+      else { setTimeout(() => startGestureControl(true), 500); }
+      // 手机触控按钮：散开 / 聚合 / 转一圈 / 照片
+      document.getElementById("mScatterBtn").addEventListener("click", () => setScatterState(true, "散开星空 · 点击照片可放大"));
+      document.getElementById("mGatherBtn").addEventListener("click", () => setScatterState(false, "聚合圣诞树"));
+      document.getElementById("mSpinBtn").addEventListener("click", () => { targetRotY += Math.PI * 2; });
+      document.getElementById("mGalleryBtn").addEventListener("click", () => { renderGalleryGrid(); document.getElementById("galleryModal").classList.add("open"); });
     })();
   </script>
 </body>
