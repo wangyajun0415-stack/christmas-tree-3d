@@ -29,7 +29,6 @@
     }
     #scene:active { cursor: grabbing; }
 
-    /* iOS/安卓必须保持 video 可见参与布局才能持续解码 */
     #camVideo {
       position: fixed;
       left: 0;
@@ -246,7 +245,7 @@
       font-size: 9.5px;
       padding: 2px 6px;
       border-radius: 6px;
-      background: rgba(4, 12, 22, 0.82);
+      background: rgba(4, 12, 22, 0.84);
       color: #8ee8d8;
       text-align: center;
       white-space: nowrap;
@@ -443,7 +442,7 @@
       </div>
       <div class="upload-zone" id="uploadZone">
         <p>点击从相册选择照片（支持多选）</p>
-        <small>上传后自动以暖金发光拍立得相框环绕圣诞树</small>
+        <small>上传后自动以带金钩的暖光拍立得相框挂上圣诞树</small>
         <input type="file" id="photoInput" accept="image/*" multiple style="display:none;" />
       </div>
       <div class="gallery-grid" id="galleryGrid"></div>
@@ -501,6 +500,7 @@
       let pitch = 0.14, targetPitch = 0.14;
       let scatter = 0, targetScatter = 0;
       let focusedPhotoIdx = -1;
+      let focusOverlayAlpha = 0;
       let isDragging = false, lastPtrX = 0, lastPtrY = 0, ptrDownX = 0, ptrDownY = 0;
       let autoRotate = true;
 
@@ -509,11 +509,12 @@
       let gestureEngine = "none";
       let gestureStream = null;
       let showPreview = false;
-      let pendingGesture = "", pendingCount = 0, confirmedGesture = "";
+      let confirmedGesture = "";
+      let lastTriggerTime = 0;
       let watchdogTimer = null;
 
       let toastTimer = null;
-      function showToast(msg, duration = 2800) {
+      function showToast(msg, duration = 2600) {
         const el = document.getElementById("toast");
         el.textContent = msg;
         el.classList.add("show");
@@ -650,9 +651,9 @@
         makeDefaultPhoto("wish", "星愿 2026"),
       ];
 
-      // 升级版 3D 场景元素：树体粒子、双螺旋灯带、彩球、拐杖糖、金铃铛、丝绒蝴蝶结、雪花挂饰、礼物盒、上升星火、流星
-      const treeParticles = [], spiralParticles = [], ornaments = [], charms = [], gifts = [];
-      const baseRingDots = [], skyStars = [], snowFlakes = [], shootingStars = [];
+      // v5 丰富场景元素：树冠、双螺旋灯带+丝带、彩球、6种立体挂饰、礼物盒、魔法星环、上升暖光星尘、流星
+      const treeParticles = [], spiralParticles = [], ribbonParticles = [], ornaments = [], charms = [], gifts = [];
+      const baseRingDots = [], risingEmbers = [], skyStars = [], snowFlakes = [], shootingStars = [];
       let photoNodes = [], bgOffscreen = null;
 
       function rebuildPhotoNodes() {
@@ -671,8 +672,9 @@
       }
 
       function initSceneObjects() {
-        treeParticles.length = 0; spiralParticles.length = 0;
-        ornaments.length = 0; charms.length = 0; gifts.length = 0; baseRingDots.length = 0;
+        treeParticles.length = 0; spiralParticles.length = 0; ribbonParticles.length = 0;
+        ornaments.length = 0; charms.length = 0; gifts.length = 0;
+        baseRingDots.length = 0; risingEmbers.length = 0;
 
         // 1. 树干粒子
         for (let i = 0; i < 105; i++) {
@@ -684,25 +686,25 @@
           });
         }
 
-        // 2. 分层松针树冠粒子（更饱满的 6 层松树轮廓 + 树梢雪霜 + 暖光内芯）
-        const pCount = isMobile ? 860 : 1320;
+        // 2. 分层松针树冠粒子（7 层波浪剪影 + 树心暖金微光 + 树梢雪霜）
+        const pCount = isMobile ? 900 : 1400;
         for (let i = 0; i < pCount; i++) {
           const h = Math.pow(Math.random(), 0.76);
           const y = -176 + h * 320;
-          const tierWave = 1 + 0.18 * Math.sin(h * Math.PI * 12);
-          const maxR = (10 + h * 162) * tierWave;
-          const rFrac = Math.sqrt(0.22 + 0.78 * Math.random());
+          const tierWave = 1 + 0.19 * Math.sin(h * Math.PI * 14);
+          const maxR = (10 + h * 164) * tierWave;
+          const rFrac = Math.sqrt(0.20 + 0.80 * Math.random());
           const r = maxR * rFrac;
           const a = Math.random() * Math.PI * 2;
-          const sa = a + (Math.random() - 0.5) * 0.9, sr = 185 + Math.random() * 280, sy = (Math.random() - 0.5) * 360;
+          const sa = a + (Math.random() - 0.5) * 0.9, sr = 185 + Math.random() * 285, sy = (Math.random() - 0.5) * 360;
 
           let col;
           const rnd = Math.random();
-          if (rFrac < 0.42 && rnd < 0.35) col = [255, 212, 128];       // 树心暖金微光
-          else if (rFrac > 0.9 && rnd < 0.35) col = [235, 250, 244];   // 外缘雪霜高光
-          else if (rnd < 0.48) col = [36, 196, 118];                   // 翡翠松绿
-          else if (rnd < 0.82) col = [86, 232, 162];                   // 极光嫩绿
-          else col = [22, 148, 96];                                    // 深杉绿增加层次
+          if (rFrac < 0.40 && rnd < 0.36) col = [255, 214, 130];
+          else if (rFrac > 0.90 && rnd < 0.38) col = [238, 252, 246];
+          else if (rnd < 0.48) col = [36, 196, 118];
+          else if (rnd < 0.82) col = [86, 232, 162];
+          else col = [20, 146, 94];
 
           treeParticles.push({
             tx: Math.cos(a) * r, ty: y, tz: Math.sin(a) * r,
@@ -711,57 +713,67 @@
           });
         }
 
-        // 3. 双股金色螺旋暖光灯带 + 香槟色呼吸彩灯
+        // 3. 双股金色螺旋暖光灯带 + 香槟呼吸灯珠
         for (let strand = 0; strand < 2; strand++) {
-          const offset = strand * Math.PI, steps = isMobile ? 145 : 195;
+          const offset = strand * Math.PI, steps = isMobile ? 150 : 200;
           for (let i = 0; i < steps; i++) {
-            const t = i / steps, y = -170 + t * 314, r = 14 + t * 168, a = t * Math.PI * 10 + offset;
+            const t = i / steps, y = -170 + t * 314, r = 14 + t * 170, a = t * Math.PI * 10 + offset;
             spiralParticles.push({
               tx: Math.cos(a) * r, ty: y, tz: Math.sin(a) * r,
-              sx: Math.cos(a) * r * 1.14, sy: y, sz: Math.sin(a) * r * 1.14,
-              size: 1.8 + (i % 4 === 0 ? 1.8 : 0.6), phase: t * 16 + strand,
-              isBulb: i % 8 === 0
+              sx: Math.cos(a) * r * 1.15, sy: y, sz: Math.sin(a) * r * 1.15,
+              size: 1.8 + (i % 4 === 0 ? 1.9 : 0.6), phase: t * 16 + strand,
+              isBulb: i % 7 === 0
             });
           }
         }
 
-        // 4. 红、金、玫瑰金、银白发光彩球
+        // 3b. 绯红金边螺旋丝带（在树身反向缠绕，增加高级节日层次）
+        for (let i = 0; i < (isMobile ? 95 : 130); i++) {
+          const t = i / (isMobile ? 95 : 130);
+          const y = -155 + t * 295;
+          const r = 18 + t * 165;
+          const a = -t * Math.PI * 7.5 + 1.1;
+          ribbonParticles.push({
+            tx: Math.cos(a) * r, ty: y, tz: Math.sin(a) * r,
+            sx: Math.cos(a) * r * 1.25, sy: y * 1.1, sz: Math.sin(a) * r * 1.25,
+            size: 3.1, phase: t * 10
+          });
+        }
+
+        // 4. 红、金、玫瑰粉金、银白发光彩球
         const ornPalette = [
-          [255, 72, 92],   // 圣诞红
-          [255, 212, 104], // 暖金
-          [255, 168, 192], // 玫瑰粉金
-          [236, 246, 255]  // 银白
+          [255, 72, 92], [255, 212, 104], [255, 168, 192], [236, 246, 255]
         ];
-        for (let i = 0; i < 46; i++) {
+        for (let i = 0; i < 48; i++) {
           const h = 0.12 + Math.random() * 0.84, y = -172 + h * 312;
-          const r = (12 + h * 160) * 1.01, a = Math.random() * Math.PI * 2, sr = 200 + Math.random() * 210;
+          const r = (12 + h * 162) * 1.02, a = Math.random() * Math.PI * 2, sr = 200 + Math.random() * 210;
           ornaments.push({
             tx: Math.cos(a) * r, ty: y, tz: Math.sin(a) * r,
             sx: Math.cos(a + 0.3) * sr, sy: (Math.random() - 0.5) * 300, sz: Math.sin(a + 0.3) * sr,
-            radius: 4.5 + Math.random() * 3.4, color: ornPalette[i % ornPalette.length], phase: Math.random() * 6.28
+            radius: 4.5 + Math.random() * 3.5, color: ornPalette[i % ornPalette.length]
           });
         }
 
-        // 5. 新增丰富 3D 挂饰：拐杖糖 (cane)、金色小铃铛 (bell)、红丝绒蝴蝶结 (bow)、冰晶雪花 (flake)
-        const charmKinds = ["cane", "bell", "bow", "flake"];
-        for (let i = 0; i < 24; i++) {
-          const frac = (i + 0.5) / 24;
-          const h = 0.16 + frac * 0.78;
+        // 5. 6 种立体节日挂饰（30 个）：拐杖糖、金铃铛、红丝绒蝴蝶结、冰晶雪花、姜饼人、迷你圣诞袜
+        const charmKinds = ["cane", "bell", "bow", "flake", "ginger", "sock"];
+        for (let i = 0; i < 30; i++) {
+          const frac = (i + 0.5) / 30;
+          const h = 0.15 + frac * 0.79;
           const y = -170 + h * 308;
-          const r = (14 + h * 162) * 1.04;
-          const a = i * 2.399 + 0.3; // 黄金角均匀分布，不重叠
-          const sr = 215 + (i % 4) * 48;
+          const r = (14 + h * 164) * 1.05;
+          const a = i * 2.399 + 0.25;
+          const sr = 215 + (i % 5) * 44;
           charms.push({
             kind: charmKinds[i % charmKinds.length],
             tx: Math.cos(a) * r, ty: y, tz: Math.sin(a) * r,
-            sx: Math.cos(a + 0.5) * sr, sy: (frac - 0.5) * 310, sz: Math.sin(a + 0.5) * sr,
-            size: 11 + (i % 3) * 2.2,
-            tilt: ((i % 2 === 0 ? 1 : -1) * 0.24),
-            phase: i * 0.9
+            sx: Math.cos(a + 0.5) * sr, sy: (frac - 0.5) * 315, sz: Math.sin(a + 0.5) * sr,
+            size: 11.2 + (i % 3) * 2.2,
+            tilt: ((i % 2 === 0 ? 1 : -1) * 0.22),
+            phase: i * 0.85
           });
         }
 
-        // 6. 树底 3D 礼物盒 + 底部暖金魔法光环粒子
+        // 6. 树底 3D 礼物盒 + 魔法光环 + 上升暖光星尘
         const giftStyles = [
           { box: "#d63242", ribbon: "#f9d982" }, { box: "#248f5a", ribbon: "#ffe296" },
           { box: "#edf2f7", ribbon: "#d93644" }, { box: "#e2a63b", ribbon: "#fff4d6" },
@@ -776,10 +788,15 @@
             size: s, style: giftStyles[i % giftStyles.length]
           });
         }
-        for (let i = 0; i < 64; i++) {
-          const a = (i / 64) * Math.PI * 2;
-          const r = 162 + (i % 2) * 24;
-          baseRingDots.push({ angle: a, r, phase: i * 0.4, speed: 0.45 + (i % 3) * 0.15 });
+        for (let i = 0; i < 72; i++) {
+          baseRingDots.push({ angle: (i / 72) * Math.PI * 2, r: 160 + (i % 3) * 18, phase: i * 0.35, speed: 0.45 + (i % 3) * 0.15 });
+        }
+        for (let i = 0; i < 36; i++) {
+          const a = Math.random() * Math.PI * 2, r = 40 + Math.random() * 150;
+          risingEmbers.push({
+            x: Math.cos(a) * r, y: -150 + Math.random() * 350, z: Math.sin(a) * r,
+            vy: 22 + Math.random() * 28, phase: Math.random() * 6.28, size: 1.2 + Math.random() * 1.4
+          });
         }
 
         rebuildPhotoNodes();
@@ -833,14 +850,10 @@
           ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
         }
 
-        // 夜空偶发流星
-        if (Math.random() < dt * 0.22 && shootingStars.length < 2) {
+        if (Math.random() < dt * 0.25 && shootingStars.length < 2) {
           shootingStars.push({
-            x: W * (0.15 + Math.random() * 0.65),
-            y: H * (0.06 + Math.random() * 0.22),
-            vx: 260 + Math.random() * 140,
-            vy: 90 + Math.random() * 70,
-            life: 1.0
+            x: W * (0.15 + Math.random() * 0.65), y: H * (0.06 + Math.random() * 0.22),
+            vx: 260 + Math.random() * 140, vy: 90 + Math.random() * 70, life: 1.0
           });
         }
         for (let i = shootingStars.length - 1; i >= 0; i--) {
@@ -854,7 +867,6 @@
           ctx.beginPath(); ctx.moveTo(ss.x, ss.y); ctx.lineTo(ss.x - ss.vx * 0.22, ss.y - ss.vy * 0.22); ctx.stroke();
         }
 
-        // 流动极光
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         for (let band = 0; band < 3; band++) {
@@ -877,7 +889,6 @@
         }
         ctx.restore();
 
-        // 右上角发光月牙
         const mx = W * 0.84, my = H * 0.17, mr = Math.min(W, H) * 0.028;
         ctx.save();
         const moonGlow = ctx.createRadialGradient(mx, my, 2, mx, my, mr * 3.8);
@@ -887,12 +898,15 @@
         ctx.fillStyle = "#040d1d"; ctx.beginPath(); ctx.arc(mx + mr * 0.36, my - mr * 0.24, mr * 0.88, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
 
-        // 树底暖金色雪地光晕
-        const gx = W * 0.5, gy = H * 0.79;
-        const glowW = Math.min(W * 0.48, 350) * (1 - scatter * 0.35);
+        // 树底冰面暖金光晕 + 绿色微光倒影
+        const gx = W * 0.5, gy = H * 0.795;
+        const glowW = Math.min(W * 0.5, 360) * (1 - scatter * 0.35);
         ctx.save(); ctx.translate(gx, gy); ctx.scale(1, 0.28);
         const gGlow = ctx.createRadialGradient(0, 0, 8, 0, 0, glowW);
-        gGlow.addColorStop(0, "rgba(255,198,96,0.52)"); gGlow.addColorStop(0.45, "rgba(248,152,62,0.22)"); gGlow.addColorStop(1, "rgba(248,140,48,0)");
+        gGlow.addColorStop(0, "rgba(255,204,104,0.55)");
+        gGlow.addColorStop(0.38, "rgba(86,214,158,0.18)");
+        gGlow.addColorStop(0.7, "rgba(248,152,62,0.14)");
+        gGlow.addColorStop(1, "rgba(248,140,48,0)");
         ctx.fillStyle = gGlow; ctx.beginPath(); ctx.arc(0, 0, glowW, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
@@ -908,34 +922,26 @@
 
       function lerp(a, b, t) { return a + (b - a) * t; }
 
-      // 升级版树顶星：旋转光芒射线 + 立体五角星 + 柔光环
       function drawTopStar(p, t) {
         const R = 25 * p.scale * (0.93 + 0.09 * Math.sin(t * 3.2)), r = R * 0.44;
         ctx.save(); ctx.translate(p.x, p.y);
-
-        // 外光晕
-        const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, R * 3.2);
-        halo.addColorStop(0, "rgba(255,250,210,0.95)");
-        halo.addColorStop(0.32, "rgba(255,214,102,0.48)");
+        const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, R * 3.3);
+        halo.addColorStop(0, "rgba(255,250,210,0.96)");
+        halo.addColorStop(0.32, "rgba(255,214,102,0.5)");
         halo.addColorStop(1, "rgba(255,192,64,0)");
-        ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, R * 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, R * 3.3, 0, Math.PI * 2); ctx.fill();
 
-        // 缓慢旋转的十字光芒射线
         ctx.save();
         ctx.rotate(t * 0.45);
-        ctx.strokeStyle = "rgba(255, 242, 184, 0.52)";
+        ctx.strokeStyle = "rgba(255, 242, 184, 0.58)";
         ctx.lineWidth = Math.max(1, 1.4 * p.scale);
         for (let i = 0; i < 8; i++) {
-          const ang = (i * Math.PI) / 4;
-          const len = (i % 2 === 0 ? R * 2.1 : R * 1.35);
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(ang) * R * 0.5, Math.sin(ang) * R * 0.5);
-          ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);
-          ctx.stroke();
+          const ang = (i * Math.PI) / 4, len = (i % 2 === 0 ? R * 2.2 : R * 1.4);
+          ctx.beginPath(); ctx.moveTo(Math.cos(ang) * R * 0.5, Math.sin(ang) * R * 0.5);
+          ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len); ctx.stroke();
         }
         ctx.restore();
 
-        // 五角星本体
         ctx.beginPath();
         for (let i = 0; i < 10; i++) {
           const ang = -Math.PI / 2 + (i * Math.PI) / 5, rad = i % 2 === 0 ? R : r;
@@ -944,13 +950,11 @@
         }
         ctx.closePath();
         ctx.fillStyle = "#fff3bc";
-        ctx.shadowColor = "rgba(255,214,104,0.95)";
-        ctx.shadowBlur = 18;
-        ctx.fill();
+        ctx.shadowColor = "rgba(255,214,104,0.95)"; ctx.shadowBlur = 18; ctx.fill();
         ctx.restore();
       }
 
-      // 绘制新增 3D 挂饰：拐杖糖 / 金色小铃铛 / 红丝绒蝴蝶结 / 冰晶雪花
+      // 6 种精致立体挂饰：拐杖糖、金铃铛、红丝绒蝴蝶结、冰晶雪花、姜饼人、圣诞袜
       function drawCharm(ch, p, t) {
         const s = ch.size * p.scale;
         if (s < 3.5) return;
@@ -959,83 +963,62 @@
         ctx.rotate(ch.tilt + Math.sin(t * 2.1 + ch.phase) * 0.08);
 
         if (ch.kind === "cane") {
-          // 红白条纹拐杖糖
           ctx.lineCap = "round";
-          ctx.strokeStyle = "#ffffff";
-          ctx.lineWidth = s * 0.34;
-          ctx.beginPath();
-          ctx.moveTo(0, s * 0.72);
-          ctx.lineTo(0, -s * 0.2);
-          ctx.arc(s * 0.28, -s * 0.2, s * 0.28, Math.PI, 0, false);
-          ctx.stroke();
-
-          ctx.strokeStyle = "#e63946";
-          ctx.lineWidth = s * 0.30;
+          ctx.strokeStyle = "#ffffff"; ctx.lineWidth = s * 0.34;
+          ctx.beginPath(); ctx.moveTo(0, s * 0.72); ctx.lineTo(0, -s * 0.2);
+          ctx.arc(s * 0.28, -s * 0.2, s * 0.28, Math.PI, 0, false); ctx.stroke();
+          ctx.strokeStyle = "#e63946"; ctx.lineWidth = s * 0.30;
           ctx.setLineDash([s * 0.26, s * 0.24]);
-          ctx.beginPath();
-          ctx.moveTo(0, s * 0.72);
-          ctx.lineTo(0, -s * 0.2);
-          ctx.arc(s * 0.28, -s * 0.2, s * 0.28, Math.PI, 0, false);
-          ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, s * 0.72); ctx.lineTo(0, -s * 0.2);
+          ctx.arc(s * 0.28, -s * 0.2, s * 0.28, Math.PI, 0, false); ctx.stroke();
           ctx.setLineDash([]);
         } else if (ch.kind === "bell") {
-          // 金色小铃铛 + 顶部小红结
           const grad = ctx.createLinearGradient(-s * 0.5, -s * 0.5, s * 0.5, s * 0.5);
-          grad.addColorStop(0, "#fff4b8");
-          grad.addColorStop(0.5, "#f4c452");
-          grad.addColorStop(1, "#b87a1c");
+          grad.addColorStop(0, "#fff4b8"); grad.addColorStop(0.5, "#f4c452"); grad.addColorStop(1, "#b87a1c");
           ctx.fillStyle = grad;
           ctx.beginPath();
           ctx.moveTo(0, -s * 0.55);
           ctx.bezierCurveTo(s * 0.52, -s * 0.45, s * 0.55, s * 0.2, s * 0.68, s * 0.42);
           ctx.lineTo(-s * 0.68, s * 0.42);
           ctx.bezierCurveTo(-s * 0.55, s * 0.2, -s * 0.52, -s * 0.45, 0, -s * 0.55);
-          ctx.closePath();
-          ctx.fill();
-          // 铃舌
-          ctx.fillStyle = "#ffe596";
-          ctx.beginPath(); ctx.arc(0, s * 0.48, s * 0.16, 0, Math.PI * 2); ctx.fill();
-          // 红色小蝴蝶结顶饰
-          ctx.fillStyle = "#e63946";
-          ctx.beginPath(); ctx.arc(0, -s * 0.58, s * 0.14, 0, Math.PI * 2); ctx.fill();
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#ffe596"; ctx.beginPath(); ctx.arc(0, s * 0.48, s * 0.16, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#e63946"; ctx.beginPath(); ctx.arc(0, -s * 0.58, s * 0.14, 0, Math.PI * 2); ctx.fill();
         } else if (ch.kind === "bow") {
-          // 红丝绒立体蝴蝶结
-          ctx.fillStyle = "#e63946";
-          ctx.strokeStyle = "#ffd980";
-          ctx.lineWidth = Math.max(0.8, s * 0.07);
-          // 左翼
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.bezierCurveTo(-s * 0.78, -s * 0.65, -s * 0.92, s * 0.42, 0, s * 0.1);
-          ctx.fill(); ctx.stroke();
-          // 右翼
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.bezierCurveTo(s * 0.78, -s * 0.65, s * 0.92, s * 0.42, 0, s * 0.1);
-          ctx.fill(); ctx.stroke();
-          // 飘带
-          ctx.lineWidth = s * 0.16;
-          ctx.strokeStyle = "#d62839";
-          ctx.beginPath();
-          ctx.moveTo(-s * 0.1, s * 0.1); ctx.lineTo(-s * 0.42, s * 0.72);
-          ctx.moveTo(s * 0.1, s * 0.1); ctx.lineTo(s * 0.42, s * 0.72);
-          ctx.stroke();
-          // 中心金扣
-          ctx.fillStyle = "#ffe08a";
-          ctx.beginPath(); ctx.arc(0, 0.04 * s, s * 0.16, 0, Math.PI * 2); ctx.fill();
-        } else {
-          // 发光六角冰晶雪花
-          const glow = 0.7 + 0.3 * Math.sin(t * 3.0 + ch.phase);
+          ctx.fillStyle = "#e63946"; ctx.strokeStyle = "#ffd980"; ctx.lineWidth = Math.max(0.8, s * 0.07);
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.bezierCurveTo(-s * 0.78, -s * 0.65, -s * 0.92, s * 0.42, 0, s * 0.1); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.bezierCurveTo(s * 0.78, -s * 0.65, s * 0.92, s * 0.42, 0, s * 0.1); ctx.fill(); ctx.stroke();
+          ctx.lineWidth = s * 0.16; ctx.strokeStyle = "#d62839";
+          ctx.beginPath(); ctx.moveTo(-s * 0.1, s * 0.1); ctx.lineTo(-s * 0.42, s * 0.72);
+          ctx.moveTo(s * 0.1, s * 0.1); ctx.lineTo(s * 0.42, s * 0.72); ctx.stroke();
+          ctx.fillStyle = "#ffe08a"; ctx.beginPath(); ctx.arc(0, 0.04 * s, s * 0.16, 0, Math.PI * 2); ctx.fill();
+        } else if (ch.kind === "flake") {
+          const glow = 0.72 + 0.28 * Math.sin(t * 3.0 + ch.phase);
           ctx.strokeStyle = `rgba(218, 248, 255, ${glow})`;
-          ctx.lineWidth = Math.max(1, s * 0.11);
-          ctx.lineCap = "round";
+          ctx.lineWidth = Math.max(1, s * 0.11); ctx.lineCap = "round";
           for (let i = 0; i < 6; i++) {
             const ang = (i * Math.PI) / 3;
-            const x2 = Math.cos(ang) * s * 0.68, y2 = Math.sin(ang) * s * 0.68;
-            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x2, y2); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(ang) * s * 0.68, Math.sin(ang) * s * 0.68); ctx.stroke();
           }
+          ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(0, 0, s * 0.14, 0, Math.PI * 2); ctx.fill();
+        } else if (ch.kind === "ginger") {
+          // 姜饼人挂件
+          ctx.fillStyle = "#c87a3b"; ctx.strokeStyle = "#fff5e4"; ctx.lineWidth = Math.max(0.8, s * 0.06);
+          ctx.beginPath(); ctx.arc(0, -s * 0.36, s * 0.28, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          drawRoundedRect(ctx, -s * 0.24, -s * 0.12, s * 0.48, s * 0.52, s * 0.16); ctx.fill();
+          ctx.lineCap = "round"; ctx.strokeStyle = "#c87a3b"; ctx.lineWidth = s * 0.2;
+          ctx.beginPath(); ctx.moveTo(-s * 0.46, 0); ctx.lineTo(s * 0.46, 0);
+          ctx.moveTo(-s * 0.14, s * 0.36); ctx.lineTo(-s * 0.2, s * 0.72);
+          ctx.moveTo(s * 0.14, s * 0.36); ctx.lineTo(s * 0.2, s * 0.72); ctx.stroke();
+          ctx.fillStyle = "#e63946";
+          ctx.beginPath(); ctx.arc(0, s * 0.06, s * 0.07, 0, Math.PI * 2); ctx.arc(0, s * 0.24, s * 0.07, 0, Math.PI * 2); ctx.fill();
+        } else {
+          // 迷你圣诞袜
+          ctx.fillStyle = "#d93644";
+          drawRoundedRect(ctx, -s * 0.26, -s * 0.45, s * 0.52, s * 0.72, s * 0.14); ctx.fill();
+          drawRoundedRect(ctx, -s * 0.26, s * 0.08, s * 0.76, s * 0.36, s * 0.18); ctx.fill();
           ctx.fillStyle = "#ffffff";
-          ctx.beginPath(); ctx.arc(0, 0, s * 0.14, 0, Math.PI * 2); ctx.fill();
+          drawRoundedRect(ctx, -s * 0.32, -s * 0.52, s * 0.64, s * 0.22, s * 0.09); ctx.fill();
         }
         ctx.restore();
       }
@@ -1046,9 +1029,17 @@
         const x = lerp(p.x, W * 0.5, node.zoom), y = lerp(p.y, H * 0.5, node.zoom);
         node.screenX = x; node.screenY = y; node.screenSize = Math.max(w, h);
         ctx.save(); ctx.translate(x, y);
+
+        // 挂在树上时顶部增加金色挂钩小圆环
+        if (node.zoom < 0.35) {
+          ctx.strokeStyle = "rgba(255, 224, 144, 0.85)";
+          ctx.lineWidth = Math.max(1, w * 0.025);
+          ctx.beginPath(); ctx.arc(0, -h / 2 - w * 0.04, Math.max(2, w * 0.055), 0, Math.PI * 2); ctx.stroke();
+        }
+
         const pad = w * 0.08;
         ctx.shadowColor = isFocused ? "rgba(255,224,138,0.95)" : "rgba(255,232,178,0.65)";
-        ctx.shadowBlur = isFocused ? 24 : 12;
+        ctx.shadowBlur = isFocused ? 28 : 12;
         ctx.fillStyle = "#fffdf8"; ctx.strokeStyle = "rgba(250,218,146,0.85)";
         ctx.lineWidth = Math.max(1, w * 0.018);
         drawRoundedRect(ctx, -w / 2, -h / 2, w, h, Math.max(3, w * 0.045));
@@ -1098,21 +1089,32 @@
         if (autoRotate && !isDragging && focusedPhotoIdx === -1 && !handCursor.active) {
           targetRotY += dt * (0.34 - scatter * 0.14);
         }
-        rotY = lerp(rotY, targetRotY, Math.min(1, dt * 6.5));
-        pitch = lerp(pitch, targetPitch, Math.min(1, dt * 6.5));
-        scatter = lerp(scatter, targetScatter, Math.min(1, dt * 4.5));
+        rotY = lerp(rotY, targetRotY, Math.min(1, dt * 7.5));
+        pitch = lerp(pitch, targetPitch, Math.min(1, dt * 7.5));
+        scatter = lerp(scatter, targetScatter, Math.min(1, dt * 5.2));
+        focusOverlayAlpha = lerp(focusOverlayAlpha, focusedPhotoIdx !== -1 ? 0.45 : 0, Math.min(1, dt * 6));
 
         const scale3D = Math.min(W, H) / (isMobile ? 490 : 560);
         drawAtmosphere(t, dt);
 
         // 树底暖金魔法星环
         for (const d of baseRingDots) {
-          const ang = d.angle + t * d.speed * 0.4;
+          const ang = d.angle + t * d.speed * 0.42;
           const r = d.r * (1 + scatter * 0.55);
           const p = project3D(Math.cos(ang) * r, 202 + Math.sin(t * 2 + d.phase) * 3, Math.sin(ang) * r, scale3D);
-          const a = (0.35 + 0.55 * Math.sin(t * 3 + d.phase)) * (1 - scatter * 0.5);
+          const a = (0.35 + 0.55 * Math.sin(t * 3 + d.phase)) * (1 - scatter * 0.45);
           ctx.fillStyle = `rgba(255, 224, 144, ${Math.max(0, a)})`;
           ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.9, 1.8 * p.scale), 0, Math.PI * 2); ctx.fill();
+        }
+
+        // 上升暖金星尘粒子（营造圣诞夜温暖呼吸感）
+        for (const em of risingEmbers) {
+          em.y -= em.vy * dt;
+          if (em.y < -200) em.y = 205;
+          const p = project3D(em.x * (1 + scatter * 0.6), em.y, em.z * (1 + scatter * 0.6), scale3D);
+          const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 3.5 + em.phase));
+          ctx.fillStyle = `rgba(255, 214, 128, ${a})`;
+          ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.7, em.size * p.scale), 0, Math.PI * 2); ctx.fill();
         }
 
         const drawList = [];
@@ -1123,6 +1125,10 @@
         for (const sp of spiralParticles) {
           const p = project3D(lerp(sp.tx, sp.sx, scatter), lerp(sp.ty, sp.sy, scatter), lerp(sp.tz, sp.sz, scatter), scale3D);
           drawList.push({ type: "spiral", z: p.z, p, sp });
+        }
+        for (const rp of ribbonParticles) {
+          const p = project3D(lerp(rp.tx, rp.sx, scatter), lerp(rp.ty, rp.sy, scatter), lerp(rp.tz, rp.sz, scatter), scale3D);
+          drawList.push({ type: "ribbon", z: p.z, p, rp });
         }
         for (const orn of ornaments) {
           const p = project3D(lerp(orn.tx, orn.sx, scatter), lerp(orn.ty, orn.sy, scatter), lerp(orn.tz, orn.sz, scatter), scale3D);
@@ -1138,7 +1144,7 @@
         }
         photoNodes.forEach((node, idx) => {
           const isFocused = idx === focusedPhotoIdx;
-          node.zoom = lerp(node.zoom, isFocused ? 1 : 0, Math.min(1, dt * 7.5));
+          node.zoom = lerp(node.zoom, isFocused ? 1 : 0, Math.min(1, dt * 8));
           const p = project3D(lerp(node.tx, node.sx, scatter), lerp(node.ty, node.sy, scatter) + Math.sin(t * 1.8 + idx) * 5, lerp(node.tz, node.sz, scatter), scale3D);
           drawList.push({ type: "photo", z: isFocused ? -9999 : p.z, p, node, isFocused });
         });
@@ -1156,10 +1162,17 @@
             const { p, sp } = item;
             const tw = 0.62 + 0.38 * Math.sin(t * 4.2 + sp.phase);
             const r = Math.max(1.1, sp.size * p.scale);
-            ctx.fillStyle = sp.isBulb ? `rgba(255,228,148,${tw * 0.35})` : `rgba(255,210,108,${tw * 0.24})`;
-            ctx.beginPath(); ctx.arc(p.x, p.y, r * (sp.isBulb ? 2.6 : 1.9), 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = sp.isBulb ? `rgba(255,228,148,${tw * 0.36})` : `rgba(255,210,108,${tw * 0.24})`;
+            ctx.beginPath(); ctx.arc(p.x, p.y, r * (sp.isBulb ? 2.7 : 1.9), 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = sp.isBulb ? `rgba(255,252,226,${tw})` : `rgba(255,242,192,${tw})`;
             ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+          } else if (item.type === "ribbon") {
+            const { p, rp } = item;
+            const r = Math.max(1.2, rp.size * p.scale);
+            ctx.fillStyle = "rgba(218, 48, 72, 0.72)";
+            ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "rgba(255, 224, 152, 0.65)";
+            ctx.beginPath(); ctx.arc(p.x, p.y - r * 0.45, r * 0.42, 0, Math.PI * 2); ctx.fill();
           } else if (item.type === "ornament") {
             const { p, orn } = item, r = Math.max(2.2, orn.radius * p.scale);
             const [cr, cg, cb] = orn.color;
@@ -1173,6 +1186,10 @@
           } else if (item.type === "star") {
             drawTopStar(item.p, t);
           } else if (item.type === "photo") {
+            if (item.isFocused && focusOverlayAlpha > 0.02) {
+              ctx.fillStyle = `rgba(3, 8, 18, ${focusOverlayAlpha})`;
+              ctx.fillRect(0, 0, W, H);
+            }
             drawPhotoCard(item.node, item.p, item.isFocused);
           }
         }
@@ -1242,18 +1259,17 @@
         if (reason) setModeStatus(reason, gestureEnabled);
       }
 
-      function applyStableGesture(gType, cursorX, cursorY, detailLabel) {
-        if (gType === pendingGesture) pendingCount++;
-        else { pendingGesture = gType; pendingCount = 1; }
-        if (pendingCount < 2) return;
-
-        const badge = document.getElementById("gestureLiveBadge");
+      // 1 帧即时响应 + 260ms 极短冷却锁（大幅提高跟手度与灵敏度）
+      function triggerGestureImmediate(gType, cursorX, cursorY, detailLabel) {
         const camTag = document.getElementById("camTag");
         if (detailLabel) camTag.textContent = detailLabel;
 
-        if (gType === confirmedGesture) return;
+        const now = performance.now();
+        if (gType === confirmedGesture || now - lastTriggerTime < 260) return;
         confirmedGesture = gType;
+        lastTriggerTime = now;
 
+        const badge = document.getElementById("gestureLiveBadge");
         if (gType === "OPEN") {
           focusedPhotoIdx = -1;
           setScatterState(true, "手势：张开手掌 · 粒子散开星空");
@@ -1274,8 +1290,8 @@
         }
       }
 
-      // ======================== 手势识别引擎（彻底修复握拳/张合冲突） ========================
-      function loadScriptWithTimeout(src, ms = 4200) {
+      // ======================== 高灵敏度双引擎手势识别 ========================
+      function loadScriptWithTimeout(src, ms = 3600) {
         return new Promise((resolve, reject) => {
           if (document.querySelector(`script[src="${src}"]`)) return resolve();
           const s = document.createElement("script");
@@ -1296,43 +1312,42 @@
         ];
         for (const base of mirrors) {
           try {
-            await loadScriptWithTimeout(base + "hands.js", 3800);
+            await loadScriptWithTimeout(base + "hands.js", 3400);
             if (window.Hands) return base;
           } catch (_) {}
         }
         return null;
       }
 
-      // 核心修复：先判定握拳(<=1指)与张开(>=3指)，只有“拇指食指捏合且其余3指至少伸直2指(OK手势)”才判为看图
       function classifyMediaPipeHand(lm) {
         const wrist = lm[0];
         const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-        const palmSize = Math.max(0.05, dist(wrist, lm[9]));
+        const palmSize = Math.max(0.045, dist(wrist, lm[9]));
 
-        const indexExt  = dist(lm[8], wrist)  > dist(lm[6], wrist)  * 1.08 ? 1 : 0;
-        const middleExt = dist(lm[12], wrist) > dist(lm[10], wrist) * 1.08 ? 1 : 0;
-        const ringExt   = dist(lm[16], wrist) > dist(lm[14], wrist) * 1.08 ? 1 : 0;
-        const pinkyExt  = dist(lm[20], wrist) > dist(lm[18], wrist) * 1.08 ? 1 : 0;
+        const indexExt  = dist(lm[8], wrist)  > dist(lm[6], wrist)  * 1.05 ? 1 : 0;
+        const middleExt = dist(lm[12], wrist) > dist(lm[10], wrist) * 1.05 ? 1 : 0;
+        const ringExt   = dist(lm[16], wrist) > dist(lm[14], wrist) * 1.05 ? 1 : 0;
+        const pinkyExt  = dist(lm[20], wrist) > dist(lm[18], wrist) * 1.05 ? 1 : 0;
         const totalExt = indexExt + middleExt + ringExt + pinkyExt;
         const otherExt = middleExt + ringExt + pinkyExt;
 
-        // 1. 握拳优先（防止握拳时拇指贴近食指被误判成捏合！）
+        // 1. 握拳绝对优先（<=1 指伸直即秒合）
         if (totalExt <= 1) {
           return { type: "FIST", label: `握拳(${totalExt}指) · 聚合` };
         }
-        // 2. OK 捏合看图：拇指食指相触，且中/无名/小指至少伸直 2 根
+        // 2. OK 捏合看图（容错放宽到 0.48，且其余手指至少伸直 1 根）
         const pinchRatio = dist(lm[4], lm[8]) / palmSize;
-        if (pinchRatio < 0.40 && otherExt >= 2) {
+        if (pinchRatio < 0.48 && otherExt >= 1) {
           return { type: "PINCH", label: "OK捏合 · 看图" };
         }
-        // 3. 张开手掌（3~4指伸直即可稳定触发散开）
+        // 3. 张开手掌（>=3 指伸直即秒散）
         if (totalExt >= 3) {
           return { type: "OPEN", label: `张开(${totalExt + 1}指) · 散开` };
         }
         return { type: "MOVE", label: `识别中(${totalExt}指)` };
       }
 
-      // 升级版高灵敏度离线动作手势引擎（手机即使离线/连不上国外CDN，挥手也能轻松控制张合）
+      // 高灵敏离线动作手势引擎（4.5秒内没加载出21点模型自动接管，单手轻挥即可秒开秒合）
       function startLocalVisionFallback(video) {
         if (!gestureEnabled || gestureEngine === "local_cv") return;
         clearTimeout(watchdogTimer);
@@ -1341,19 +1356,16 @@
         const work = document.createElement("canvas");
         work.width = 96; work.height = 72;
         const wctx = work.getContext("2d", { willReadFrequently: true });
-        let prevGray = null;
-        let smoothX = 0.5, smoothY = 0.5;
-        let lastTick = 0;
-        let highEnergyFrames = 0;
+        let prevGray = null, smoothX = 0.5, smoothY = 0.5, lastTick = 0;
         let calmFrames = 0;
 
-        document.getElementById("camTag").textContent = "离线手势 · 挥手散开";
-        setModeStatus("离线手势运行中：对着镜头挥手散开 · 停手自动聚合", true);
-        showToast("已启离线手势：大幅挥手散开，停手 1 秒聚合");
+        document.getElementById("camTag").textContent = "极速手势 · 挥手散开";
+        setModeStatus("极速手势运行中：挥手即散开 · 停手 0.5 秒自动聚合", true);
+        showToast("已启极速手势：挥手散开，停手自动聚合");
 
         function loop(now) {
           if (!gestureEnabled || gestureEngine !== "local_cv") return;
-          if (now - lastTick >= 55 && video.readyState >= 2 && video.videoWidth > 0) {
+          if (now - lastTick >= 45 && video.readyState >= 2 && video.videoWidth > 0) {
             lastTick = now;
             wctx.save(); wctx.scale(-1, 1); wctx.drawImage(video, -96, 0, 96, 72); wctx.restore();
             if (showPreview) {
@@ -1366,7 +1378,7 @@
             for (let i = 0, p = 0; i < data.length; i += 4, p++) {
               const g = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
               gray[p] = g;
-              if (prevGray && Math.abs(g - prevGray[p]) > 18) {
+              if (prevGray && Math.abs(g - prevGray[p]) > 15) {
                 motionCount++;
                 sumX += p % 96;
                 sumY += (p / 96) | 0;
@@ -1377,39 +1389,32 @@
             const ratio = motionCount / (96 * 72);
             const pct = Math.min(100, Math.round(ratio * 1000));
 
-            if (ratio > 0.015) {
-              const cx = (sumX / motionCount) / 96;
-              const cy = (sumY / motionCount) / 72;
-              smoothX = lerp(smoothX, cx, 0.35);
-              smoothY = lerp(smoothY, cy, 0.35);
-              handCursor.active = true;
-              handCursor.x = smoothX * W;
-              handCursor.y = smoothY * H;
-              handCursor.pinch = false;
-              targetRotY += (smoothX - 0.5) * 0.14;
+            if (ratio > 0.012) {
+              const cx = (sumX / motionCount) / 96, cy = (sumY / motionCount) / 72;
+              smoothX = lerp(smoothX, cx, 0.42);
+              smoothY = lerp(smoothY, cy, 0.42);
+              handCursor.active = true; handCursor.x = smoothX * W; handCursor.y = smoothY * H; handCursor.pinch = false;
+
+              const dx = smoothX - 0.5;
+              if (Math.abs(dx) > 0.08) targetRotY += dx * 0.16;
 
               if (showPreview) {
                 pctx.fillStyle = "#4ade80";
-                pctx.beginPath(); pctx.arc(smoothX * 144, smoothY * 108, 5, 0, Math.PI * 2); pctx.fill();
+                pctx.beginPath(); pctx.arc(smoothX * 144, smoothY * 108, 5.5, 0, Math.PI * 2); pctx.fill();
               }
             } else {
               handCursor.active = false;
             }
 
-            // 手机单手挥动即可轻松超过 0.045，立即张开；停手低于 0.025 持续约 0.8 秒自动收拢
-            if (ratio > 0.045) {
-              highEnergyFrames++;
+            // 1 帧瞬间散开（ratio > 0.028 即可触发，单手轻松达到）
+            if (ratio > 0.028) {
               calmFrames = 0;
-              document.getElementById("camTag").textContent = `离线挥手 ${pct}% · 散开`;
-              if (highEnergyFrames >= 2) {
-                applyStableGesture("OPEN", handCursor.x, handCursor.y, `离线挥手 · 散开`);
-              }
-            } else if (ratio < 0.025) {
-              highEnergyFrames = 0;
+              triggerGestureImmediate("OPEN", handCursor.x, handCursor.y, `挥手 ${pct}% · 散开`);
+            } else if (ratio < 0.018) {
               calmFrames++;
-              document.getElementById("camTag").textContent = targetScatter > 0.5 ? "停手中 · 即将聚合" : "离线就绪 · 挥手散开";
-              if (calmFrames >= 14 && targetScatter > 0.5) {
-                applyStableGesture("FIST", W * 0.5, H * 0.5, "停手 · 自动聚合");
+              document.getElementById("camTag").textContent = targetScatter > 0.5 ? "停手中 · 即将聚合" : "极速就绪 · 挥手散开";
+              if (calmFrames >= 10 && targetScatter > 0.5) {
+                triggerGestureImmediate("FIST", W * 0.5, H * 0.5, "停手 · 自动聚合");
               }
             }
           }
@@ -1450,11 +1455,11 @@
           if (isMobile) setPreviewOpen(true);
 
           document.getElementById("camTag").textContent = "加载模型中…";
-          setModeStatus("摄像头已开启，正在加载 21 点手势模型…", true);
+          setModeStatus("摄像头已开启，正在启动手势识别…", true);
 
           const mpInputCanvas = document.createElement("canvas");
-          mpInputCanvas.width = 256;
-          mpInputCanvas.height = 192;
+          mpInputCanvas.width = 224;
+          mpInputCanvas.height = 168;
           const mpCtx = mpInputCanvas.getContext("2d");
 
           let gotFirstResult = false;
@@ -1463,7 +1468,7 @@
             if (gestureEnabled && !gotFirstResult) {
               startLocalVisionFallback(video);
             }
-          }, 7000);
+          }, 4500);
 
           const mirrorBase = await loadMediaPipeHands();
           if (!gestureEnabled || gestureEngine === "local_cv") return;
@@ -1474,8 +1479,8 @@
             hands.setOptions({
               maxNumHands: 1,
               modelComplexity: 0,
-              minDetectionConfidence: 0.45,
-              minTrackingConfidence: 0.45
+              minDetectionConfidence: 0.4,
+              minTrackingConfidence: 0.4
             });
 
             hands.onResults((res) => {
@@ -1483,14 +1488,12 @@
               if (!gotFirstResult) {
                 gotFirstResult = true;
                 clearTimeout(watchdogTimer);
-                document.getElementById("camTag").textContent = "21点就绪 · 请伸手";
-                setModeStatus("手势已就绪：张开散开 · 握拳聚合 · OK手势看图", true);
+                document.getElementById("camTag").textContent = "21点极速就绪";
+                setModeStatus("手势已就绪：张开秒散 · 握拳秒合 · OK手势看图", true);
                 showToast("21 点手势已就绪！张开手掌散开，握拳聚合");
               }
 
-              if (showPreview) {
-                pctx.drawImage(mpInputCanvas, 0, 0, 144, 108);
-              }
+              if (showPreview) pctx.drawImage(mpInputCanvas, 0, 0, 144, 108);
 
               const lm = res.multiHandLandmarks && res.multiHandLandmarks[0];
               if (!lm) {
@@ -1502,36 +1505,35 @@
               if (showPreview) {
                 pctx.fillStyle = "#4ade80";
                 for (const pt of lm) {
-                  pctx.beginPath();
-                  pctx.arc(pt.x * 144, pt.y * 108, 2.5, 0, Math.PI * 2);
-                  pctx.fill();
+                  pctx.beginPath(); pctx.arc(pt.x * 144, pt.y * 108, 2.5, 0, Math.PI * 2); pctx.fill();
                 }
               }
 
               const ix = lm[8].x * W, iy = lm[8].y * H;
               handCursor.active = true; handCursor.x = ix; handCursor.y = iy;
-              targetRotY += (lm[9].x - 0.5) * 0.095;
-              targetPitch = lerp(targetPitch, (lm[9].y - 0.5) * 0.55, 0.14);
+
+              // 微死区非线性旋转加速（手在正中央稳稳看树，偏左/偏右丝滑转动）
+              const dx = lm[9].x - 0.5;
+              if (Math.abs(dx) > 0.06) targetRotY += (dx - Math.sign(dx) * 0.06) * 0.14;
+              targetPitch = lerp(targetPitch, (lm[9].y - 0.5) * 0.6, 0.16);
 
               const gRes = classifyMediaPipeHand(lm);
               handCursor.pinch = gRes.type === "PINCH";
               if (gRes.type === "OPEN" || gRes.type === "FIST" || gRes.type === "PINCH") {
-                applyStableGesture(gRes.type, ix, iy, gRes.label);
+                triggerGestureImmediate(gRes.type, ix, iy, gRes.label);
               } else {
                 document.getElementById("camTag").textContent = gRes.label;
               }
             });
 
             let busy = false, lastSent = 0;
-            const minGap = isMobile ? 65 : 35;
+            const minGap = isMobile ? 45 : 30;
 
             async function pump(now) {
               if (!gestureEnabled || gestureEngine !== "mediapipe") return;
               if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
-                mpCtx.save(); mpCtx.scale(-1, 1); mpCtx.drawImage(video, -256, 0, 256, 192); mpCtx.restore();
-                if (!gotFirstResult && showPreview) {
-                  pctx.drawImage(mpInputCanvas, 0, 0, 144, 108);
-                }
+                mpCtx.save(); mpCtx.scale(-1, 1); mpCtx.drawImage(video, -224, 0, 224, 168); mpCtx.restore();
+                if (!gotFirstResult && showPreview) pctx.drawImage(mpInputCanvas, 0, 0, 144, 108);
                 if (!busy && now - lastSent >= minGap) {
                   busy = true; lastSent = now;
                   try { await hands.send({ image: mpInputCanvas }); }
