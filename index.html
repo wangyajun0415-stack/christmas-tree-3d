@@ -202,7 +202,7 @@
       align-items: center;
       flex-wrap: wrap;
       gap: 6px;
-      max-width: calc(100vw - 130px);
+      max-width: calc(100vw - 132px);
     }
     .status-dot {
       width: 7px;
@@ -227,8 +227,8 @@
     }
     .cam-preview-wrap {
       display: none;
-      width: 136px;
-      height: 102px;
+      width: 144px;
+      height: 108px;
       border-radius: 12px;
       overflow: hidden;
       border: 1.5px solid rgba(140, 245, 218, 0.65);
@@ -240,13 +240,18 @@
     #camPreviewCanvas { width: 100%; height: 100%; display: block; }
     .cam-tag {
       position: absolute;
-      left: 6px;
+      left: 5px;
+      right: 5px;
       bottom: 5px;
       font-size: 9.5px;
       padding: 2px 6px;
       border-radius: 6px;
-      background: rgba(4, 12, 22, 0.78);
+      background: rgba(4, 12, 22, 0.82);
       color: #8ee8d8;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       pointer-events: none;
     }
     .gesture-pills { display: flex; align-items: center; gap: 6px; }
@@ -256,7 +261,7 @@
       gap: 4px;
       font-size: 11px;
       color: rgba(220, 242, 238, 0.92);
-      background: rgba(8, 18, 32, 0.7);
+      background: rgba(8, 18, 32, 0.72);
       border: 1px solid rgba(152, 230, 214, 0.3);
       padding: 6px 10px;
       border-radius: 999px;
@@ -265,7 +270,7 @@
     .gesture-chip.active {
       border-color: #ffd966;
       color: #ffe89e;
-      background: rgba(58, 46, 16, 0.8);
+      background: rgba(58, 46, 16, 0.82);
     }
 
     body.zen-mode .hud-tl,
@@ -337,12 +342,12 @@
     @media (max-width: 640px) {
       .hud-tl { left: 12px; max-width: 60vw; }
       .hud-tr { right: 10px; flex-direction: column; align-items: flex-end; gap: 6px; }
-      .hud-right-bar { right: 10px; top: 54%; gap: 8px; }
+      .hud-right-bar { right: 10px; top: 53%; gap: 8px; }
       .dock-btn { width: 42px; height: 42px; border-radius: 11px; }
-      .hud-bl { left: 10px; max-width: calc(100vw - 115px); }
+      .hud-bl { left: 10px; max-width: calc(100vw - 122px); }
       .hud-br { right: 10px; }
       #gestureLiveBadge { display: none; }
-      .cam-preview-wrap { width: 104px; height: 78px; }
+      .cam-preview-wrap { width: 112px; height: 84px; }
       .gesture-banner { font-size: 12px; padding: 10px 14px; }
     }
   </style>
@@ -418,7 +423,7 @@
 
   <div class="hud-br">
     <div class="cam-preview-wrap" id="camPreviewWrap">
-      <canvas id="camPreviewCanvas" width="136" height="102"></canvas>
+      <canvas id="camPreviewCanvas" width="144" height="108"></canvas>
       <div class="cam-tag" id="camTag">镜头待机</div>
     </div>
     <div class="gesture-pills">
@@ -426,7 +431,7 @@
         <svg class="svg-ico" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
         <span>校准窗</span>
       </button>
-      <div class="gesture-chip" id="gestureLiveBadge">张开散开 · 握拳聚合 · 捏合看图</div>
+      <div class="gesture-chip" id="gestureLiveBadge">张开散开 · 握拳聚合 · OK手势看图</div>
     </div>
   </div>
 
@@ -501,7 +506,7 @@
 
       let handCursor = { active: false, x: 0, y: 0, pinch: false };
       let gestureEnabled = false;
-      let gestureEngine = "none"; // "mediapipe" | "local_cv" | "none"
+      let gestureEngine = "none";
       let gestureStream = null;
       let showPreview = false;
       let pendingGesture = "", pendingCount = 0, confirmedGesture = "";
@@ -645,18 +650,20 @@
         makeDefaultPhoto("wish", "星愿 2026"),
       ];
 
-      const treeParticles = [], spiralParticles = [], ornaments = [], gifts = [], skyStars = [], snowFlakes = [];
+      // 升级版 3D 场景元素：树体粒子、双螺旋灯带、彩球、拐杖糖、金铃铛、丝绒蝴蝶结、雪花挂饰、礼物盒、上升星火、流星
+      const treeParticles = [], spiralParticles = [], ornaments = [], charms = [], gifts = [];
+      const baseRingDots = [], skyStars = [], snowFlakes = [], shootingStars = [];
       let photoNodes = [], bgOffscreen = null;
 
       function rebuildPhotoNodes() {
         const count = Math.max(1, photos.length);
         photoNodes = photos.map((p, i) => {
           const frac = (i + 0.5) / count;
-          const y = -110 + frac * 220, treeR = 45 + frac * 115, angle = i * 2.25 + 0.5;
+          const y = -110 + frac * 220, treeR = 46 + frac * 116, angle = i * 2.25 + 0.5;
           const sDist = 250 + (i % 3) * 60;
           return {
             photo: p,
-            tx: Math.cos(angle) * (treeR + 26), ty: y, tz: Math.sin(angle) * (treeR + 26),
+            tx: Math.cos(angle) * (treeR + 28), ty: y, tz: Math.sin(angle) * (treeR + 28),
             sx: Math.cos(angle + 0.4) * sDist, sy: (frac - 0.5) * 260, sz: Math.sin(angle + 0.4) * sDist,
             screenX: 0, screenY: 0, screenSize: 0, zoom: 0
           };
@@ -664,9 +671,11 @@
       }
 
       function initSceneObjects() {
-        treeParticles.length = 0; spiralParticles.length = 0; ornaments.length = 0; gifts.length = 0;
-        const pCount = isMobile ? 760 : 1150;
-        for (let i = 0; i < 95; i++) {
+        treeParticles.length = 0; spiralParticles.length = 0;
+        ornaments.length = 0; charms.length = 0; gifts.length = 0; baseRingDots.length = 0;
+
+        // 1. 树干粒子
+        for (let i = 0; i < 105; i++) {
           const y = 138 + Math.random() * 68, r = Math.random() * 17, a = Math.random() * Math.PI * 2;
           treeParticles.push({
             tx: Math.cos(a) * r, ty: y, tz: Math.sin(a) * r,
@@ -674,63 +683,115 @@
             size: 2.2 + Math.random() * 1.5, color: [148, 92, 54], phase: Math.random() * 6.28
           });
         }
+
+        // 2. 分层松针树冠粒子（更饱满的 6 层松树轮廓 + 树梢雪霜 + 暖光内芯）
+        const pCount = isMobile ? 860 : 1320;
         for (let i = 0; i < pCount; i++) {
-          const h = Math.pow(Math.random(), 0.78), y = -175 + h * 318;
-          const maxR = (10 + h * 158) * (1 + 0.14 * Math.sin(h * Math.PI * 10));
-          const r = maxR * Math.sqrt(0.28 + 0.72 * Math.random()), a = Math.random() * Math.PI * 2;
-          const sa = a + (Math.random() - 0.5) * 0.9, sr = 185 + Math.random() * 270, sy = (Math.random() - 0.5) * 360;
-          const gTone = Math.random();
-          const col = gTone < 0.52 ? [48, 212, 128] : gTone < 0.84 ? [92, 238, 168] : [235, 250, 224];
+          const h = Math.pow(Math.random(), 0.76);
+          const y = -176 + h * 320;
+          const tierWave = 1 + 0.18 * Math.sin(h * Math.PI * 12);
+          const maxR = (10 + h * 162) * tierWave;
+          const rFrac = Math.sqrt(0.22 + 0.78 * Math.random());
+          const r = maxR * rFrac;
+          const a = Math.random() * Math.PI * 2;
+          const sa = a + (Math.random() - 0.5) * 0.9, sr = 185 + Math.random() * 280, sy = (Math.random() - 0.5) * 360;
+
+          let col;
+          const rnd = Math.random();
+          if (rFrac < 0.42 && rnd < 0.35) col = [255, 212, 128];       // 树心暖金微光
+          else if (rFrac > 0.9 && rnd < 0.35) col = [235, 250, 244];   // 外缘雪霜高光
+          else if (rnd < 0.48) col = [36, 196, 118];                   // 翡翠松绿
+          else if (rnd < 0.82) col = [86, 232, 162];                   // 极光嫩绿
+          else col = [22, 148, 96];                                    // 深杉绿增加层次
+
           treeParticles.push({
             tx: Math.cos(a) * r, ty: y, tz: Math.sin(a) * r,
             sx: Math.cos(sa) * sr, sy, sz: Math.sin(sa) * sr,
-            size: 1.5 + Math.random() * 2.3, color: col, phase: Math.random() * 6.28
+            size: 1.5 + Math.random() * 2.4, color: col, phase: Math.random() * 6.28
           });
         }
+
+        // 3. 双股金色螺旋暖光灯带 + 香槟色呼吸彩灯
         for (let strand = 0; strand < 2; strand++) {
-          const offset = strand * Math.PI, steps = isMobile ? 130 : 175;
+          const offset = strand * Math.PI, steps = isMobile ? 145 : 195;
           for (let i = 0; i < steps; i++) {
-            const t = i / steps, y = -168 + t * 310, r = 14 + t * 164, a = t * Math.PI * 9.5 + offset;
+            const t = i / steps, y = -170 + t * 314, r = 14 + t * 168, a = t * Math.PI * 10 + offset;
             spiralParticles.push({
               tx: Math.cos(a) * r, ty: y, tz: Math.sin(a) * r,
-              sx: Math.cos(a) * r * 1.12, sy: y, sz: Math.sin(a) * r * 1.12,
-              size: 1.8 + (i % 3 === 0 ? 1.5 : 0.6), phase: t * 14 + strand
+              sx: Math.cos(a) * r * 1.14, sy: y, sz: Math.sin(a) * r * 1.14,
+              size: 1.8 + (i % 4 === 0 ? 1.8 : 0.6), phase: t * 16 + strand,
+              isBulb: i % 8 === 0
             });
           }
         }
-        const ornPalette = [[255, 76, 92], [255, 212, 108], [238, 246, 255]];
-        for (let i = 0; i < 38; i++) {
-          const h = 0.14 + Math.random() * 0.82, y = -170 + h * 310;
-          const r = (12 + h * 156) * 0.98, a = Math.random() * Math.PI * 2, sr = 200 + Math.random() * 210;
+
+        // 4. 红、金、玫瑰金、银白发光彩球
+        const ornPalette = [
+          [255, 72, 92],   // 圣诞红
+          [255, 212, 104], // 暖金
+          [255, 168, 192], // 玫瑰粉金
+          [236, 246, 255]  // 银白
+        ];
+        for (let i = 0; i < 46; i++) {
+          const h = 0.12 + Math.random() * 0.84, y = -172 + h * 312;
+          const r = (12 + h * 160) * 1.01, a = Math.random() * Math.PI * 2, sr = 200 + Math.random() * 210;
           ornaments.push({
             tx: Math.cos(a) * r, ty: y, tz: Math.sin(a) * r,
             sx: Math.cos(a + 0.3) * sr, sy: (Math.random() - 0.5) * 300, sz: Math.sin(a + 0.3) * sr,
-            radius: 4.5 + Math.random() * 3.0, color: ornPalette[i % 3]
+            radius: 4.5 + Math.random() * 3.4, color: ornPalette[i % ornPalette.length], phase: Math.random() * 6.28
           });
         }
+
+        // 5. 新增丰富 3D 挂饰：拐杖糖 (cane)、金色小铃铛 (bell)、红丝绒蝴蝶结 (bow)、冰晶雪花 (flake)
+        const charmKinds = ["cane", "bell", "bow", "flake"];
+        for (let i = 0; i < 24; i++) {
+          const frac = (i + 0.5) / 24;
+          const h = 0.16 + frac * 0.78;
+          const y = -170 + h * 308;
+          const r = (14 + h * 162) * 1.04;
+          const a = i * 2.399 + 0.3; // 黄金角均匀分布，不重叠
+          const sr = 215 + (i % 4) * 48;
+          charms.push({
+            kind: charmKinds[i % charmKinds.length],
+            tx: Math.cos(a) * r, ty: y, tz: Math.sin(a) * r,
+            sx: Math.cos(a + 0.5) * sr, sy: (frac - 0.5) * 310, sz: Math.sin(a + 0.5) * sr,
+            size: 11 + (i % 3) * 2.2,
+            tilt: ((i % 2 === 0 ? 1 : -1) * 0.24),
+            phase: i * 0.9
+          });
+        }
+
+        // 6. 树底 3D 礼物盒 + 底部暖金魔法光环粒子
         const giftStyles = [
           { box: "#d63242", ribbon: "#f9d982" }, { box: "#248f5a", ribbon: "#ffe296" },
-          { box: "#edf2f7", ribbon: "#d93644" }, { box: "#e2a63b", ribbon: "#fff4d6" }
+          { box: "#edf2f7", ribbon: "#d93644" }, { box: "#e2a63b", ribbon: "#fff4d6" },
+          { box: "#b8456e", ribbon: "#fde6a8" }
         ];
-        for (let i = 0; i < 16; i++) {
-          const a = (i / 16) * Math.PI * 2 + (i % 2) * 0.16, r = 72 + (i % 3) * 36;
-          const s = 18 + (i % 3) * 5, sr = 220 + Math.random() * 180;
+        for (let i = 0; i < 18; i++) {
+          const a = (i / 18) * Math.PI * 2 + (i % 2) * 0.16, r = 70 + (i % 3) * 38;
+          const s = 18 + (i % 3) * 5.5, sr = 225 + Math.random() * 185;
           gifts.push({
             tx: Math.cos(a) * r, ty: 186 + (i % 2) * 8, tz: Math.sin(a) * r,
             sx: Math.cos(a) * sr, sy: 110 + (Math.random() - 0.5) * 240, sz: Math.sin(a) * sr,
-            size: s, style: giftStyles[i % 4]
+            size: s, style: giftStyles[i % giftStyles.length]
           });
         }
+        for (let i = 0; i < 64; i++) {
+          const a = (i / 64) * Math.PI * 2;
+          const r = 162 + (i % 2) * 24;
+          baseRingDots.push({ angle: a, r, phase: i * 0.4, speed: 0.45 + (i % 3) * 0.15 });
+        }
+
         rebuildPhotoNodes();
       }
 
       function initSkyAndSnow() {
         skyStars.length = 0; snowFlakes.length = 0;
-        for (let i = 0; i < (isMobile ? 95 : 150); i++) {
+        for (let i = 0; i < (isMobile ? 105 : 160); i++) {
           skyStars.push({ x: Math.random() * W, y: Math.random() * H * 0.72, r: 0.6 + Math.random() * 1.5, phase: Math.random() * 6.28, speed: 1.2 + Math.random() * 2.2 });
         }
-        for (let i = 0; i < (isMobile ? 65 : 95); i++) {
-          snowFlakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1.0 + Math.random() * 2.2, vx: -8 + Math.random() * 16, vy: 18 + Math.random() * 32, alpha: 0.35 + Math.random() * 0.55 });
+        for (let i = 0; i < (isMobile ? 70 : 105); i++) {
+          snowFlakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1.0 + Math.random() * 2.3, vx: -8 + Math.random() * 16, vy: 18 + Math.random() * 32, alpha: 0.35 + Math.random() * 0.55 });
         }
       }
 
@@ -764,13 +825,36 @@
         return off;
       }
 
-      function drawAtmosphere(t) {
+      function drawAtmosphere(t, dt) {
         if (bgOffscreen) ctx.drawImage(bgOffscreen, 0, 0, W, H);
         for (const s of skyStars) {
           const a = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
           ctx.fillStyle = `rgba(225, 242, 255, ${a * 0.85})`;
           ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
         }
+
+        // 夜空偶发流星
+        if (Math.random() < dt * 0.22 && shootingStars.length < 2) {
+          shootingStars.push({
+            x: W * (0.15 + Math.random() * 0.65),
+            y: H * (0.06 + Math.random() * 0.22),
+            vx: 260 + Math.random() * 140,
+            vy: 90 + Math.random() * 70,
+            life: 1.0
+          });
+        }
+        for (let i = shootingStars.length - 1; i >= 0; i--) {
+          const ss = shootingStars[i];
+          ss.x += ss.vx * dt; ss.y += ss.vy * dt; ss.life -= dt * 1.15;
+          if (ss.life <= 0) { shootingStars.splice(i, 1); continue; }
+          const grad = ctx.createLinearGradient(ss.x, ss.y, ss.x - ss.vx * 0.22, ss.y - ss.vy * 0.22);
+          grad.addColorStop(0, `rgba(255, 248, 214, ${ss.life})`);
+          grad.addColorStop(1, "rgba(140, 245, 220, 0)");
+          ctx.strokeStyle = grad; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(ss.x, ss.y); ctx.lineTo(ss.x - ss.vx * 0.22, ss.y - ss.vy * 0.22); ctx.stroke();
+        }
+
+        // 流动极光
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         for (let band = 0; band < 3; band++) {
@@ -793,6 +877,7 @@
         }
         ctx.restore();
 
+        // 右上角发光月牙
         const mx = W * 0.84, my = H * 0.17, mr = Math.min(W, H) * 0.028;
         ctx.save();
         const moonGlow = ctx.createRadialGradient(mx, my, 2, mx, my, mr * 3.8);
@@ -802,11 +887,12 @@
         ctx.fillStyle = "#040d1d"; ctx.beginPath(); ctx.arc(mx + mr * 0.36, my - mr * 0.24, mr * 0.88, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
 
+        // 树底暖金色雪地光晕
         const gx = W * 0.5, gy = H * 0.79;
-        const glowW = Math.min(W * 0.48, 340) * (1 - scatter * 0.35);
+        const glowW = Math.min(W * 0.48, 350) * (1 - scatter * 0.35);
         ctx.save(); ctx.translate(gx, gy); ctx.scale(1, 0.28);
         const gGlow = ctx.createRadialGradient(0, 0, 8, 0, 0, glowW);
-        gGlow.addColorStop(0, "rgba(255,198,96,0.48)"); gGlow.addColorStop(0.45, "rgba(248,152,62,0.20)"); gGlow.addColorStop(1, "rgba(248,140,48,0)");
+        gGlow.addColorStop(0, "rgba(255,198,96,0.52)"); gGlow.addColorStop(0.45, "rgba(248,152,62,0.22)"); gGlow.addColorStop(1, "rgba(248,140,48,0)");
         ctx.fillStyle = gGlow; ctx.beginPath(); ctx.arc(0, 0, glowW, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
@@ -822,20 +908,135 @@
 
       function lerp(a, b, t) { return a + (b - a) * t; }
 
+      // 升级版树顶星：旋转光芒射线 + 立体五角星 + 柔光环
       function drawTopStar(p, t) {
-        const R = 24 * p.scale * (0.92 + 0.1 * Math.sin(t * 3.2)), r = R * 0.44;
+        const R = 25 * p.scale * (0.93 + 0.09 * Math.sin(t * 3.2)), r = R * 0.44;
         ctx.save(); ctx.translate(p.x, p.y);
-        const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, R * 2.8);
-        halo.addColorStop(0, "rgba(255,248,200,0.95)"); halo.addColorStop(0.35, "rgba(255,214,102,0.45)"); halo.addColorStop(1, "rgba(255,192,64,0)");
-        ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, R * 2.8, 0, Math.PI * 2); ctx.fill();
+
+        // 外光晕
+        const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, R * 3.2);
+        halo.addColorStop(0, "rgba(255,250,210,0.95)");
+        halo.addColorStop(0.32, "rgba(255,214,102,0.48)");
+        halo.addColorStop(1, "rgba(255,192,64,0)");
+        ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, R * 3.2, 0, Math.PI * 2); ctx.fill();
+
+        // 缓慢旋转的十字光芒射线
+        ctx.save();
+        ctx.rotate(t * 0.45);
+        ctx.strokeStyle = "rgba(255, 242, 184, 0.52)";
+        ctx.lineWidth = Math.max(1, 1.4 * p.scale);
+        for (let i = 0; i < 8; i++) {
+          const ang = (i * Math.PI) / 4;
+          const len = (i % 2 === 0 ? R * 2.1 : R * 1.35);
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * R * 0.5, Math.sin(ang) * R * 0.5);
+          ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 五角星本体
         ctx.beginPath();
         for (let i = 0; i < 10; i++) {
           const ang = -Math.PI / 2 + (i * Math.PI) / 5, rad = i % 2 === 0 ? R : r;
           const sx = Math.cos(ang) * rad, sy = Math.sin(ang) * rad;
           if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
         }
-        ctx.closePath(); ctx.fillStyle = "#fff1b2";
-        ctx.shadowColor = "rgba(255,214,104,0.95)"; ctx.shadowBlur = 16; ctx.fill();
+        ctx.closePath();
+        ctx.fillStyle = "#fff3bc";
+        ctx.shadowColor = "rgba(255,214,104,0.95)";
+        ctx.shadowBlur = 18;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 绘制新增 3D 挂饰：拐杖糖 / 金色小铃铛 / 红丝绒蝴蝶结 / 冰晶雪花
+      function drawCharm(ch, p, t) {
+        const s = ch.size * p.scale;
+        if (s < 3.5) return;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ch.tilt + Math.sin(t * 2.1 + ch.phase) * 0.08);
+
+        if (ch.kind === "cane") {
+          // 红白条纹拐杖糖
+          ctx.lineCap = "round";
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = s * 0.34;
+          ctx.beginPath();
+          ctx.moveTo(0, s * 0.72);
+          ctx.lineTo(0, -s * 0.2);
+          ctx.arc(s * 0.28, -s * 0.2, s * 0.28, Math.PI, 0, false);
+          ctx.stroke();
+
+          ctx.strokeStyle = "#e63946";
+          ctx.lineWidth = s * 0.30;
+          ctx.setLineDash([s * 0.26, s * 0.24]);
+          ctx.beginPath();
+          ctx.moveTo(0, s * 0.72);
+          ctx.lineTo(0, -s * 0.2);
+          ctx.arc(s * 0.28, -s * 0.2, s * 0.28, Math.PI, 0, false);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (ch.kind === "bell") {
+          // 金色小铃铛 + 顶部小红结
+          const grad = ctx.createLinearGradient(-s * 0.5, -s * 0.5, s * 0.5, s * 0.5);
+          grad.addColorStop(0, "#fff4b8");
+          grad.addColorStop(0.5, "#f4c452");
+          grad.addColorStop(1, "#b87a1c");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(0, -s * 0.55);
+          ctx.bezierCurveTo(s * 0.52, -s * 0.45, s * 0.55, s * 0.2, s * 0.68, s * 0.42);
+          ctx.lineTo(-s * 0.68, s * 0.42);
+          ctx.bezierCurveTo(-s * 0.55, s * 0.2, -s * 0.52, -s * 0.45, 0, -s * 0.55);
+          ctx.closePath();
+          ctx.fill();
+          // 铃舌
+          ctx.fillStyle = "#ffe596";
+          ctx.beginPath(); ctx.arc(0, s * 0.48, s * 0.16, 0, Math.PI * 2); ctx.fill();
+          // 红色小蝴蝶结顶饰
+          ctx.fillStyle = "#e63946";
+          ctx.beginPath(); ctx.arc(0, -s * 0.58, s * 0.14, 0, Math.PI * 2); ctx.fill();
+        } else if (ch.kind === "bow") {
+          // 红丝绒立体蝴蝶结
+          ctx.fillStyle = "#e63946";
+          ctx.strokeStyle = "#ffd980";
+          ctx.lineWidth = Math.max(0.8, s * 0.07);
+          // 左翼
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.bezierCurveTo(-s * 0.78, -s * 0.65, -s * 0.92, s * 0.42, 0, s * 0.1);
+          ctx.fill(); ctx.stroke();
+          // 右翼
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.bezierCurveTo(s * 0.78, -s * 0.65, s * 0.92, s * 0.42, 0, s * 0.1);
+          ctx.fill(); ctx.stroke();
+          // 飘带
+          ctx.lineWidth = s * 0.16;
+          ctx.strokeStyle = "#d62839";
+          ctx.beginPath();
+          ctx.moveTo(-s * 0.1, s * 0.1); ctx.lineTo(-s * 0.42, s * 0.72);
+          ctx.moveTo(s * 0.1, s * 0.1); ctx.lineTo(s * 0.42, s * 0.72);
+          ctx.stroke();
+          // 中心金扣
+          ctx.fillStyle = "#ffe08a";
+          ctx.beginPath(); ctx.arc(0, 0.04 * s, s * 0.16, 0, Math.PI * 2); ctx.fill();
+        } else {
+          // 发光六角冰晶雪花
+          const glow = 0.7 + 0.3 * Math.sin(t * 3.0 + ch.phase);
+          ctx.strokeStyle = `rgba(218, 248, 255, ${glow})`;
+          ctx.lineWidth = Math.max(1, s * 0.11);
+          ctx.lineCap = "round";
+          for (let i = 0; i < 6; i++) {
+            const ang = (i * Math.PI) / 3;
+            const x2 = Math.cos(ang) * s * 0.68, y2 = Math.sin(ang) * s * 0.68;
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x2, y2); ctx.stroke();
+          }
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath(); ctx.arc(0, 0, s * 0.14, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.restore();
       }
 
@@ -899,10 +1100,20 @@
         }
         rotY = lerp(rotY, targetRotY, Math.min(1, dt * 6.5));
         pitch = lerp(pitch, targetPitch, Math.min(1, dt * 6.5));
-        scatter = lerp(scatter, targetScatter, Math.min(1, dt * 4.2));
+        scatter = lerp(scatter, targetScatter, Math.min(1, dt * 4.5));
 
         const scale3D = Math.min(W, H) / (isMobile ? 490 : 560);
-        drawAtmosphere(t);
+        drawAtmosphere(t, dt);
+
+        // 树底暖金魔法星环
+        for (const d of baseRingDots) {
+          const ang = d.angle + t * d.speed * 0.4;
+          const r = d.r * (1 + scatter * 0.55);
+          const p = project3D(Math.cos(ang) * r, 202 + Math.sin(t * 2 + d.phase) * 3, Math.sin(ang) * r, scale3D);
+          const a = (0.35 + 0.55 * Math.sin(t * 3 + d.phase)) * (1 - scatter * 0.5);
+          ctx.fillStyle = `rgba(255, 224, 144, ${Math.max(0, a)})`;
+          ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.9, 1.8 * p.scale), 0, Math.PI * 2); ctx.fill();
+        }
 
         const drawList = [];
         for (const tp of treeParticles) {
@@ -917,6 +1128,10 @@
           const p = project3D(lerp(orn.tx, orn.sx, scatter), lerp(orn.ty, orn.sy, scatter), lerp(orn.tz, orn.sz, scatter), scale3D);
           drawList.push({ type: "ornament", z: p.z, p, orn });
         }
+        for (const ch of charms) {
+          const p = project3D(lerp(ch.tx, ch.sx, scatter), lerp(ch.ty, ch.sy, scatter), lerp(ch.tz, ch.sz, scatter), scale3D);
+          drawList.push({ type: "charm", z: p.z, p, ch });
+        }
         for (const g of gifts) {
           const p = project3D(lerp(g.tx, g.sx, scatter), lerp(g.ty, g.sy, scatter), lerp(g.tz, g.sz, scatter), scale3D);
           drawList.push({ type: "gift", z: p.z, p, g });
@@ -927,7 +1142,7 @@
           const p = project3D(lerp(node.tx, node.sx, scatter), lerp(node.ty, node.sy, scatter) + Math.sin(t * 1.8 + idx) * 5, lerp(node.tz, node.sz, scatter), scale3D);
           drawList.push({ type: "photo", z: isFocused ? -9999 : p.z, p, node, isFocused });
         });
-        const topP = project3D(0, -188, 0, scale3D);
+        const topP = project3D(0, -190, 0, scale3D);
         drawList.push({ type: "star", z: topP.z - 20, p: topP });
         drawList.sort((a, b) => b.z - a.z);
 
@@ -935,22 +1150,24 @@
           if (item.type === "particle") {
             const { p, tp } = item;
             const tw = 0.65 + 0.35 * Math.sin(t * 2.6 + tp.phase);
-            ctx.fillStyle = `rgba(${tp.color[0]},${tp.color[1]},${tp.color[2]},${tw * 0.9})`;
+            ctx.fillStyle = `rgba(${tp.color[0]},${tp.color[1]},${tp.color[2]},${tw * 0.92})`;
             ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.8, tp.size * p.scale), 0, Math.PI * 2); ctx.fill();
           } else if (item.type === "spiral") {
             const { p, sp } = item;
-            const tw = 0.68 + 0.32 * Math.sin(t * 4.0 + sp.phase);
+            const tw = 0.62 + 0.38 * Math.sin(t * 4.2 + sp.phase);
             const r = Math.max(1.1, sp.size * p.scale);
-            ctx.fillStyle = `rgba(255,210,108,${tw * 0.25})`;
-            ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.9, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = `rgba(255,242,192,${tw})`;
+            ctx.fillStyle = sp.isBulb ? `rgba(255,228,148,${tw * 0.35})` : `rgba(255,210,108,${tw * 0.24})`;
+            ctx.beginPath(); ctx.arc(p.x, p.y, r * (sp.isBulb ? 2.6 : 1.9), 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = sp.isBulb ? `rgba(255,252,226,${tw})` : `rgba(255,242,192,${tw})`;
             ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
           } else if (item.type === "ornament") {
             const { p, orn } = item, r = Math.max(2.2, orn.radius * p.scale);
             const [cr, cg, cb] = orn.color;
             const grad = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, r * 0.1, p.x, p.y, r);
-            grad.addColorStop(0, "#fff"); grad.addColorStop(0.45, `rgb(${cr},${cg},${cb})`); grad.addColorStop(1, `rgba(${cr},${cg},${cb},0.2)`);
+            grad.addColorStop(0, "#fff"); grad.addColorStop(0.45, `rgb(${cr},${cg},${cb})`); grad.addColorStop(1, `rgba(${cr},${cg},${cb},0.22)`);
             ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+          } else if (item.type === "charm") {
+            drawCharm(item.ch, item.p, t);
           } else if (item.type === "gift") {
             drawGift(item.g, item.p);
           } else if (item.type === "star") {
@@ -1025,24 +1242,26 @@
         if (reason) setModeStatus(reason, gestureEnabled);
       }
 
-      function applyStableGesture(gType, cursorX, cursorY) {
+      function applyStableGesture(gType, cursorX, cursorY, detailLabel) {
         if (gType === pendingGesture) pendingCount++;
         else { pendingGesture = gType; pendingCount = 1; }
-        if (pendingCount < 2 || gType === confirmedGesture) return;
-        confirmedGesture = gType;
+        if (pendingCount < 2) return;
 
         const badge = document.getElementById("gestureLiveBadge");
         const camTag = document.getElementById("camTag");
+        if (detailLabel) camTag.textContent = detailLabel;
+
+        if (gType === confirmedGesture) return;
+        confirmedGesture = gType;
+
         if (gType === "OPEN") {
           focusedPhotoIdx = -1;
-          setScatterState(true, "手势：张开五指 · 粒子散开");
+          setScatterState(true, "手势：张开手掌 · 粒子散开星空");
           badge.textContent = "已识别：张开散开"; badge.classList.add("active");
-          camTag.textContent = "张开 · 散开";
         } else if (gType === "FIST") {
           focusedPhotoIdx = -1;
           setScatterState(false, "手势：握拳 · 聚合圣诞树");
           badge.textContent = "已识别：握拳聚合"; badge.classList.add("active");
-          camTag.textContent = "握拳 · 聚合";
         } else if (gType === "PINCH") {
           let best = 0, bestD = Infinity;
           photoNodes.forEach((n, i) => {
@@ -1050,14 +1269,13 @@
             if (d < bestD) { bestD = d; best = i; }
           });
           focusedPhotoIdx = best;
-          setModeStatus("手势：捏合 · 放大回忆照片", true);
+          setModeStatus("手势：OK 捏合 · 放大回忆照片", true);
           badge.textContent = "已识别：捏合看图"; badge.classList.add("active");
-          camTag.textContent = "捏合 · 看图";
         }
       }
 
-      // ======================== 手机端深度优化双引擎手势识别 ========================
-      function loadScriptWithTimeout(src, ms = 4500) {
+      // ======================== 手势识别引擎（彻底修复握拳/张合冲突） ========================
+      function loadScriptWithTimeout(src, ms = 4200) {
         return new Promise((resolve, reject) => {
           if (document.querySelector(`script[src="${src}"]`)) return resolve();
           const s = document.createElement("script");
@@ -1085,30 +1303,36 @@
         return null;
       }
 
-      // 任意角度通用手势判断（基于指尖到手腕距离 vs 关节到手腕距离，不再要求手指必须垂直朝上）
+      // 核心修复：先判定握拳(<=1指)与张开(>=3指)，只有“拇指食指捏合且其余3指至少伸直2指(OK手势)”才判为看图
       function classifyMediaPipeHand(lm) {
         const wrist = lm[0];
         const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
         const palmSize = Math.max(0.05, dist(wrist, lm[9]));
 
-        // 捏合判断（按手掌尺寸归一化，远近都能稳稳识别）
-        const pinchRatio = dist(lm[4], lm[8]) / palmSize;
-        if (pinchRatio < 0.36) return "PINCH";
+        const indexExt  = dist(lm[8], wrist)  > dist(lm[6], wrist)  * 1.08 ? 1 : 0;
+        const middleExt = dist(lm[12], wrist) > dist(lm[10], wrist) * 1.08 ? 1 : 0;
+        const ringExt   = dist(lm[16], wrist) > dist(lm[14], wrist) * 1.08 ? 1 : 0;
+        const pinkyExt  = dist(lm[20], wrist) > dist(lm[18], wrist) * 1.08 ? 1 : 0;
+        const totalExt = indexExt + middleExt + ringExt + pinkyExt;
+        const otherExt = middleExt + ringExt + pinkyExt;
 
-        const tipIds = [8, 12, 16, 20];
-        const pipIds = [6, 10, 14, 18];
-        let extended = 0;
-        for (let i = 0; i < 4; i++) {
-          if (dist(lm[tipIds[i]], wrist) > dist(lm[pipIds[i]], wrist) * 1.12) {
-            extended++;
-          }
+        // 1. 握拳优先（防止握拳时拇指贴近食指被误判成捏合！）
+        if (totalExt <= 1) {
+          return { type: "FIST", label: `握拳(${totalExt}指) · 聚合` };
         }
-        if (extended >= 4) return "OPEN";
-        if (extended <= 1) return "FIST";
-        return "MOVE";
+        // 2. OK 捏合看图：拇指食指相触，且中/无名/小指至少伸直 2 根
+        const pinchRatio = dist(lm[4], lm[8]) / palmSize;
+        if (pinchRatio < 0.40 && otherExt >= 2) {
+          return { type: "PINCH", label: "OK捏合 · 看图" };
+        }
+        // 3. 张开手掌（3~4指伸直即可稳定触发散开）
+        if (totalExt >= 3) {
+          return { type: "OPEN", label: `张开(${totalExt + 1}指) · 散开` };
+        }
+        return { type: "MOVE", label: `识别中(${totalExt}指)` };
       }
 
-      // 升级版离线纯本地动作手势引擎（不依赖外网 CDN / WASM，手机离线秒开即用）
+      // 升级版高灵敏度离线动作手势引擎（手机即使离线/连不上国外CDN，挥手也能轻松控制张合）
       function startLocalVisionFallback(video) {
         if (!gestureEnabled || gestureEngine === "local_cv") return;
         clearTimeout(watchdogTimer);
@@ -1120,43 +1344,40 @@
         let prevGray = null;
         let smoothX = 0.5, smoothY = 0.5;
         let lastTick = 0;
-        let activeBurst = 0;
-        let quietFrames = 0;
+        let highEnergyFrames = 0;
+        let calmFrames = 0;
 
-        document.getElementById("camTag").textContent = "离线手势模式";
-        setModeStatus("离线手势已就绪：挥手旋转 · 大幅挥动散开 · 停手聚合", true);
-        showToast("已切换离线极速手势模式：对着镜头挥手试试");
+        document.getElementById("camTag").textContent = "离线手势 · 挥手散开";
+        setModeStatus("离线手势运行中：对着镜头挥手散开 · 停手自动聚合", true);
+        showToast("已启离线手势：大幅挥手散开，停手 1 秒聚合");
 
         function loop(now) {
           if (!gestureEnabled || gestureEngine !== "local_cv") return;
           if (now - lastTick >= 55 && video.readyState >= 2 && video.videoWidth > 0) {
             lastTick = now;
             wctx.save(); wctx.scale(-1, 1); wctx.drawImage(video, -96, 0, 96, 72); wctx.restore();
-
             if (showPreview) {
-              pctx.save(); pctx.scale(-1, 1); pctx.drawImage(video, -136, 0, 136, 102); pctx.restore();
+              pctx.save(); pctx.scale(-1, 1); pctx.drawImage(video, -144, 0, 144, 108); pctx.restore();
             }
 
             const data = wctx.getImageData(0, 0, 96, 72).data;
             const gray = new Uint8Array(96 * 72);
             let motionCount = 0, sumX = 0, sumY = 0;
-
             for (let i = 0, p = 0; i < data.length; i += 4, p++) {
               const g = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
               gray[p] = g;
-              if (prevGray) {
-                if (Math.abs(g - prevGray[p]) > 22) {
-                  motionCount++;
-                  sumX += p % 96;
-                  sumY += (p / 96) | 0;
-                }
+              if (prevGray && Math.abs(g - prevGray[p]) > 18) {
+                motionCount++;
+                sumX += p % 96;
+                sumY += (p / 96) | 0;
               }
             }
             prevGray = gray;
 
-            const motionRatio = motionCount / (96 * 72);
-            if (motionRatio > 0.015) {
-              quietFrames = 0;
+            const ratio = motionCount / (96 * 72);
+            const pct = Math.min(100, Math.round(ratio * 1000));
+
+            if (ratio > 0.015) {
               const cx = (sumX / motionCount) / 96;
               const cy = (sumY / motionCount) / 72;
               smoothX = lerp(smoothX, cx, 0.35);
@@ -1165,33 +1386,30 @@
               handCursor.x = smoothX * W;
               handCursor.y = smoothY * H;
               handCursor.pinch = false;
-
               targetRotY += (smoothX - 0.5) * 0.14;
-              targetPitch = lerp(targetPitch, (smoothY - 0.5) * 0.5, 0.12);
 
               if (showPreview) {
                 pctx.fillStyle = "#4ade80";
-                pctx.beginPath();
-                pctx.arc(smoothX * 136, smoothY * 102, 5, 0, Math.PI * 2);
-                pctx.fill();
-              }
-
-              // 大幅挥手/张开靠近镜头 -> 散开星空
-              if (motionRatio > 0.11) {
-                activeBurst++;
-                if (activeBurst >= 3) {
-                  applyStableGesture("OPEN", handCursor.x, handCursor.y);
-                }
-              } else {
-                activeBurst = Math.max(0, activeBurst - 1);
+                pctx.beginPath(); pctx.arc(smoothX * 144, smoothY * 108, 5, 0, Math.PI * 2); pctx.fill();
               }
             } else {
-              activeBurst = 0;
-              quietFrames++;
               handCursor.active = false;
-              // 停手静止约 1.2 秒 -> 自动聚拢回圣诞树
-              if (quietFrames === 22 && targetScatter > 0.5) {
-                applyStableGesture("FIST", W * 0.5, H * 0.5);
+            }
+
+            // 手机单手挥动即可轻松超过 0.045，立即张开；停手低于 0.025 持续约 0.8 秒自动收拢
+            if (ratio > 0.045) {
+              highEnergyFrames++;
+              calmFrames = 0;
+              document.getElementById("camTag").textContent = `离线挥手 ${pct}% · 散开`;
+              if (highEnergyFrames >= 2) {
+                applyStableGesture("OPEN", handCursor.x, handCursor.y, `离线挥手 · 散开`);
+              }
+            } else if (ratio < 0.025) {
+              highEnergyFrames = 0;
+              calmFrames++;
+              document.getElementById("camTag").textContent = targetScatter > 0.5 ? "停手中 · 即将聚合" : "离线就绪 · 挥手散开";
+              if (calmFrames >= 14 && targetScatter > 0.5) {
+                applyStableGesture("FIST", W * 0.5, H * 0.5, "停手 · 自动聚合");
               }
             }
           }
@@ -1207,8 +1425,8 @@
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           if (isWeChat) {
-            setModeStatus("微信内不支持摄像头 · 点右上角「…」在浏览器打开");
-            showToast("微信内限制摄像头，请点右上角「…」在系统浏览器打开", 4500);
+            setModeStatus("微信内不支持摄像头 · 点右上角「…」用浏览器打开");
+            showToast("请点微信右上角「…」在系统浏览器中打开以使用手势", 4500);
           } else {
             setModeStatus("当前浏览器不支持摄像头 · 可直接触控旋转");
           }
@@ -1229,19 +1447,16 @@
           banner.classList.remove("show");
           gestureEnabled = true;
           btn.classList.add("active");
-          // 手机端自动展开迷你校准窗，立刻能看到镜头是否正常出图
           if (isMobile) setPreviewOpen(true);
 
           document.getElementById("camTag").textContent = "加载模型中…";
-          setModeStatus("摄像头已开启，正在加载手势模型（约 3~6 秒）…", true);
+          setModeStatus("摄像头已开启，正在加载 21 点手势模型…", true);
 
-          // 立即在校准窗先画出实时画面，避免用户以为卡死
           const mpInputCanvas = document.createElement("canvas");
           mpInputCanvas.width = 256;
           mpInputCanvas.height = 192;
           const mpCtx = mpInputCanvas.getContext("2d");
 
-          // 首帧看门狗：7 秒内若 MediaPipe 没吐出第 1 帧结果，自动切离线手势引擎
           let gotFirstResult = false;
           clearTimeout(watchdogTimer);
           watchdogTimer = setTimeout(() => {
@@ -1259,8 +1474,8 @@
             hands.setOptions({
               maxNumHands: 1,
               modelComplexity: 0,
-              minDetectionConfidence: 0.5,
-              minTrackingConfidence: 0.5
+              minDetectionConfidence: 0.45,
+              minTrackingConfidence: 0.45
             });
 
             hands.onResults((res) => {
@@ -1268,74 +1483,59 @@
               if (!gotFirstResult) {
                 gotFirstResult = true;
                 clearTimeout(watchdogTimer);
-                document.getElementById("camTag").textContent = "21点识别就绪";
-                setModeStatus("手势已就绪：张开散开 · 握拳聚合 · 捏合看图", true);
-                showToast("21 点手势识别已就绪！对着镜头伸手试试");
+                document.getElementById("camTag").textContent = "21点就绪 · 请伸手";
+                setModeStatus("手势已就绪：张开散开 · 握拳聚合 · OK手势看图", true);
+                showToast("21 点手势已就绪！张开手掌散开，握拳聚合");
               }
 
               if (showPreview) {
-                pctx.drawImage(mpInputCanvas, 0, 0, 136, 102);
+                pctx.drawImage(mpInputCanvas, 0, 0, 144, 108);
               }
 
               const lm = res.multiHandLandmarks && res.multiHandLandmarks[0];
               if (!lm) {
                 handCursor.active = false;
+                document.getElementById("camTag").textContent = "请把整只手放进镜头";
                 return;
               }
 
-              // 在校准窗实时画出 21 个手部骨骼点（因为 mpInputCanvas 已镜像，直接用 pt.x）
               if (showPreview) {
                 pctx.fillStyle = "#4ade80";
                 for (const pt of lm) {
                   pctx.beginPath();
-                  pctx.arc(pt.x * 136, pt.y * 102, 2.4, 0, Math.PI * 2);
+                  pctx.arc(pt.x * 144, pt.y * 108, 2.5, 0, Math.PI * 2);
                   pctx.fill();
                 }
               }
 
-              const ix = lm[8].x * W;
-              const iy = lm[8].y * H;
-              handCursor.active = true;
-              handCursor.x = ix;
-              handCursor.y = iy;
-
-              targetRotY += (lm[9].x - 0.5) * 0.09;
+              const ix = lm[8].x * W, iy = lm[8].y * H;
+              handCursor.active = true; handCursor.x = ix; handCursor.y = iy;
+              targetRotY += (lm[9].x - 0.5) * 0.095;
               targetPitch = lerp(targetPitch, (lm[9].y - 0.5) * 0.55, 0.14);
 
-              const gType = classifyMediaPipeHand(lm);
-              handCursor.pinch = gType === "PINCH";
-              if (gType === "OPEN" || gType === "FIST" || gType === "PINCH") {
-                applyStableGesture(gType, ix, iy);
+              const gRes = classifyMediaPipeHand(lm);
+              handCursor.pinch = gRes.type === "PINCH";
+              if (gRes.type === "OPEN" || gRes.type === "FIST" || gRes.type === "PINCH") {
+                applyStableGesture(gRes.type, ix, iy, gRes.label);
+              } else {
+                document.getElementById("camTag").textContent = gRes.label;
               }
             });
 
-            let busy = false;
-            let lastSent = 0;
-            const minGap = isMobile ? 70 : 35;
+            let busy = false, lastSent = 0;
+            const minGap = isMobile ? 65 : 35;
 
             async function pump(now) {
               if (!gestureEnabled || gestureEngine !== "mediapipe") return;
               if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
-                // 先把摄像头画面镜像绘制到离屏 Canvas（彻底解决 iOS Safari 直接传 video 黑帧问题）
-                mpCtx.save();
-                mpCtx.scale(-1, 1);
-                mpCtx.drawImage(video, -256, 0, 256, 192);
-                mpCtx.restore();
-
+                mpCtx.save(); mpCtx.scale(-1, 1); mpCtx.drawImage(video, -256, 0, 256, 192); mpCtx.restore();
                 if (!gotFirstResult && showPreview) {
-                  pctx.drawImage(mpInputCanvas, 0, 0, 136, 102);
+                  pctx.drawImage(mpInputCanvas, 0, 0, 144, 108);
                 }
-
                 if (!busy && now - lastSent >= minGap) {
-                  busy = true;
-                  lastSent = now;
-                  try {
-                    await hands.send({ image: mpInputCanvas });
-                  } catch (_) {
-                    busy = false;
-                    startLocalVisionFallback(video);
-                    return;
-                  }
+                  busy = true; lastSent = now;
+                  try { await hands.send({ image: mpInputCanvas }); }
+                  catch (_) { busy = false; startLocalVisionFallback(video); return; }
                   busy = false;
                 }
               }
@@ -1350,11 +1550,8 @@
             banner.classList.add("show");
             setModeStatus("点下方按钮开启手势 · 现可直接触控旋转");
           } else {
-            if (isWeChat) {
-              showToast("微信内置浏览器拦截了摄像头，请点右上角「…」在系统浏览器中打开", 4500);
-            } else {
-              showToast(`摄像头启动失败（${err && err.name ? err.name : "权限被拒"}），请检查浏览器权限`, 4000);
-            }
+            if (isWeChat) showToast("微信内置浏览器限制摄像头，请点右上角「…」用系统浏览器打开", 4500);
+            else showToast(`摄像头启动失败（${err && err.name ? err.name : "权限被拒"}）`, 3800);
             setModeStatus("未授权摄像头 · 可直接触控旋转/点照片");
           }
         }
