@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
 """
-Aurora Noël · 3D 粒子圣诞树（移动端兼容修复 + 自动双引擎手势控制版）
-=====================================================================
-已修复所有手机端（iOS Safari / Android Chrome / 微信内置浏览器）兼容性问题：
-  1. 修复移动端 <video display:none> 导致 iOS/安卓摄像头不解码、手势无响应的 Bug；
-  2. 移除不兼容旧版 iOS/微信 WebView 的 Canvas roundRect() 与 ctx.filter，改为全平台通用绘制；
-  3. 全部按钮改用内联 SVG 矢量图标，彻底解决部分设备显示方框 □ 的问题；
-  4. 优化手机竖屏 HUD 布局（手势授权按钮独立置于中下方，不遮挡标题与按钮）并适配 100dvh；
-  5. 为移动端 MediaPipe 手势识别增加尺寸校验与帧率节流，避免手机发热/卡死，并保留离线视觉兜底引擎；
-  6. 自动检测微信内置浏览器并给出“右上角在浏览器中打开”提示（方便正常授权摄像头）。
+Aurora Noël · 3D 粒子圣诞树（手机端手势深度修复版 v3）
+=======================================================
+针对手机端“点开后手势无反应”的核心根因做了彻底修复：
+  1. 改用离屏 Canvas 喂帧给 MediaPipe（修复 iOS Safari/安卓直接传 <video> 导致黑帧或识别失败的问题）；
+  2. 锁定稳定版 @mediapipe/hands@0.4.1675469240，并加入 7 秒首帧看门狗：
+     真正收到第 1 帧识别结果前显示“正在下载手势模型”，超时或网络受阻立即自动切换离线动作手势引擎，绝不假死；
+  3. 手势算法升级为“手腕距离比例法”（不依赖手指必须垂直朝上，斜着举手、远近不同都能精准识别张开/握拳/捏合）；
+  4. 手机开启手势后默认展开右上/右下迷你“校准窗”，实时显示画面与绿色骨骼点，一眼确认是否识别到手；
+  5. 仅使用 Python 3 标准库，支持本地运行与导出单文件 index.html。
 
 用法：
-  1. 本地运行：
-       python3 christmas_tree_3d.py
-  2. 导出单文件网页（直接覆盖上传到 GitHub Pages 仓库的 index.html 即可）：
-       python3 christmas_tree_3d.py --export index.html
+  1. 本地运行：python3 christmas_tree_3d.py
+  2. 导出网页：python3 christmas_tree_3d.py --export index.html
 """
 
 from __future__ import annotations
@@ -58,7 +56,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     #scene:active { cursor: grabbing; }
 
-    /* 关键修复：iOS/安卓禁止对摄像头 video 使用 display:none，否则不解码帧 */
+    /* iOS/安卓必须保持 video 可见参与布局才能持续解码 */
     #camVideo {
       position: fixed;
       left: 0;
@@ -82,13 +80,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     .dock-btn .svg-ico { width: 18px; height: 18px; }
 
-    /* 左上角标题与倒计时 */
     .hud-tl {
       position: fixed;
       top: max(18px, env(safe-area-inset-top));
-      left: 22px;
+      left: 20px;
       z-index: 20;
-      max-width: min(400px, 68vw);
+      max-width: min(400px, 66vw);
       transition: opacity 0.35s ease;
     }
     .brand-tag {
@@ -100,7 +97,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       text-transform: uppercase;
       color: #8ee8d8;
       margin-bottom: 4px;
-      text-shadow: 0 0 10px rgba(96, 232, 200, 0.45);
     }
     .main-title {
       font-family: Georgia, "Times New Roman", serif;
@@ -116,23 +112,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .greeting-line {
       font-size: clamp(12px, 3vw, 15px);
       color: rgba(245, 241, 228, 0.92);
-      letter-spacing: 0.4px;
       margin-bottom: 10px;
       text-shadow: 0 1px 10px rgba(0, 0, 0, 0.75);
     }
-    .countdown-row {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
+    .countdown-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
     .countdown-pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
       padding: 6px 11px;
       border-radius: 999px;
-      background: rgba(8, 18, 32, 0.64);
+      background: rgba(8, 18, 32, 0.66);
       border: 1px solid rgba(152, 230, 214, 0.3);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
@@ -146,7 +136,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       gap: 5px;
       padding: 6px 11px;
       border-radius: 999px;
-      background: rgba(12, 22, 38, 0.68);
+      background: rgba(12, 22, 38, 0.7);
       border: 1px solid rgba(248, 216, 138, 0.38);
       color: #fce4a8;
       font-size: 11.5px;
@@ -155,18 +145,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       -webkit-backdrop-filter: blur(8px);
       transition: all 0.2s ease;
     }
-    .pill-btn:hover {
-      background: rgba(34, 52, 76, 0.85);
-      border-color: rgba(255, 232, 168, 0.85);
-    }
     .pill-btn.active {
-      background: rgba(32, 118, 98, 0.74);
+      background: rgba(32, 118, 98, 0.78);
       border-color: rgba(140, 245, 218, 0.92);
       color: #e6fff9;
       box-shadow: 0 0 14px rgba(96, 232, 200, 0.42);
     }
 
-    /* 手势授权引导浮条（放在画面中下方，手机竖屏绝不遮挡左上角标题） */
     .gesture-banner {
       position: fixed;
       bottom: calc(68px + env(safe-area-inset-bottom));
@@ -176,26 +161,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       display: none;
       align-items: center;
       gap: 8px;
-      max-width: 90vw;
+      max-width: 92vw;
       padding: 11px 18px;
       border-radius: 999px;
-      background: linear-gradient(120deg, rgba(16, 62, 72, 0.94), rgba(26, 42, 72, 0.94));
-      border: 1px solid rgba(132, 248, 220, 0.78);
+      background: linear-gradient(120deg, rgba(16, 66, 76, 0.95), rgba(26, 44, 76, 0.95));
+      border: 1px solid rgba(132, 248, 220, 0.82);
       color: #ecfff9;
       font-size: 13px;
       white-space: nowrap;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 20px rgba(96, 232, 200, 0.32);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 20px rgba(96, 232, 200, 0.35);
       cursor: pointer;
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
     }
     .gesture-banner.show { display: inline-flex; }
 
-    /* 右上角轻量控制区 */
     .hud-tr {
       position: fixed;
       top: max(18px, env(safe-area-inset-top));
-      right: 18px;
+      right: 16px;
       z-index: 20;
       display: flex;
       align-items: center;
@@ -203,16 +185,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       transition: opacity 0.35s ease;
     }
 
-    /* 右侧悬浮竖向工具栏 */
     .hud-right-bar {
       position: fixed;
-      right: 16px;
-      top: 52%;
+      right: 14px;
+      top: 50%;
       transform: translateY(-50%);
       z-index: 20;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
       transition: opacity 0.35s ease;
     }
     .dock-btn {
@@ -230,27 +211,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       cursor: pointer;
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
-      transition: all 0.2s ease;
     }
-    .dock-btn span.lbl { font-size: 9px; opacity: 0.88; }
+    .dock-btn span.lbl { font-size: 9px; opacity: 0.9; }
     .dock-btn.active {
-      background: rgba(24, 112, 94, 0.82);
-      border-color: rgba(132, 248, 220, 0.92);
-      box-shadow: 0 0 16px rgba(104, 240, 208, 0.45);
+      background: rgba(24, 112, 94, 0.85);
+      border-color: rgba(132, 248, 220, 0.95);
+      box-shadow: 0 0 16px rgba(104, 240, 208, 0.48);
       color: #ffffff;
     }
 
-    /* 左下角状态栏 */
     .hud-bl {
       position: fixed;
-      left: 16px;
-      bottom: max(16px, env(safe-area-inset-bottom));
+      left: 14px;
+      bottom: max(14px, env(safe-area-inset-bottom));
       z-index: 20;
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 8px;
-      max-width: calc(100vw - 140px);
+      gap: 6px;
+      max-width: calc(100vw - 130px);
     }
     .status-dot {
       width: 7px;
@@ -260,16 +239,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       box-shadow: 0 0 8px #7bf0d2;
       flex-shrink: 0;
     }
-    .status-dot.live {
-      background: #4ade80;
-      box-shadow: 0 0 10px #4ade80;
-    }
+    .status-dot.live { background: #4ade80; box-shadow: 0 0 10px #4ade80; }
 
-    /* 右下角校准窗与状态提示 */
     .hud-br {
       position: fixed;
-      right: 16px;
-      bottom: max(16px, env(safe-area-inset-bottom));
+      right: 14px;
+      bottom: max(14px, env(safe-area-inset-bottom));
       z-index: 20;
       display: flex;
       flex-direction: column;
@@ -279,35 +254,45 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     .cam-preview-wrap {
       display: none;
-      width: 140px;
-      height: 105px;
+      width: 136px;
+      height: 102px;
       border-radius: 12px;
       overflow: hidden;
-      border: 1px solid rgba(140, 245, 218, 0.58);
-      background: rgba(4, 10, 20, 0.9);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      border: 1.5px solid rgba(140, 245, 218, 0.65);
+      background: rgba(4, 10, 20, 0.92);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+      position: relative;
     }
     .cam-preview-wrap.open { display: block; }
     #camPreviewCanvas { width: 100%; height: 100%; display: block; }
+    .cam-tag {
+      position: absolute;
+      left: 6px;
+      bottom: 5px;
+      font-size: 9.5px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(4, 12, 22, 0.78);
+      color: #8ee8d8;
+      pointer-events: none;
+    }
     .gesture-pills { display: flex; align-items: center; gap: 6px; }
     .gesture-chip {
       display: inline-flex;
       align-items: center;
       gap: 4px;
       font-size: 11px;
-      color: rgba(220, 242, 238, 0.9);
-      background: rgba(8, 18, 32, 0.68);
+      color: rgba(220, 242, 238, 0.92);
+      background: rgba(8, 18, 32, 0.7);
       border: 1px solid rgba(152, 230, 214, 0.3);
       padding: 6px 10px;
       border-radius: 999px;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
       cursor: pointer;
     }
     .gesture-chip.active {
       border-color: #ffd966;
       color: #ffe89e;
-      background: rgba(58, 46, 16, 0.78);
+      background: rgba(58, 46, 16, 0.8);
     }
 
     body.zen-mode .hud-tl,
@@ -318,10 +303,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       pointer-events: none;
     }
 
-    /* 弹窗 */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 50;
-      background: rgba(3, 8, 18, 0.75);
+      background: rgba(3, 8, 18, 0.76);
       backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
       display: none; align-items: center; justify-content: center; padding: 16px;
     }
@@ -331,7 +315,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       background: linear-gradient(160deg, rgba(12, 24, 40, 0.97), rgba(7, 14, 26, 0.98));
       border: 1px solid rgba(164, 232, 216, 0.34);
       border-radius: 18px; padding: 20px;
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.68);
     }
     .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
     .modal-title { font-size: 16px; font-weight: 600; color: #fce4a8; }
@@ -348,7 +331,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     .upload-zone p { font-size: 13px; color: #d6f2ec; margin-top: 6px; }
     .upload-zone small { font-size: 11px; color: rgba(210, 228, 232, 0.7); }
-    .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+    .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
     .thumb-item { position: relative; border-radius: 10px; overflow: hidden; background: #fff; padding: 5px 5px 16px 5px; }
     .thumb-item img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 5px; display: block; }
     .thumb-cap { font-size: 10px; color: #334155; text-align: center; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -379,14 +362,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     @media (max-width: 640px) {
-      .hud-tl { left: 14px; max-width: 60vw; }
-      .hud-tr { right: 12px; flex-direction: column; align-items: flex-end; gap: 6px; }
-      .hud-right-bar { right: 10px; top: 56%; gap: 8px; }
+      .hud-tl { left: 12px; max-width: 60vw; }
+      .hud-tr { right: 10px; flex-direction: column; align-items: flex-end; gap: 6px; }
+      .hud-right-bar { right: 10px; top: 54%; gap: 8px; }
       .dock-btn { width: 42px; height: 42px; border-radius: 11px; }
-      .hud-bl { left: 12px; max-width: calc(100vw - 110px); }
-      .hud-br { right: 12px; }
+      .hud-bl { left: 10px; max-width: calc(100vw - 115px); }
+      .hud-br { right: 10px; }
       #gestureLiveBadge { display: none; }
-      .cam-preview-wrap { width: 108px; height: 81px; }
+      .cam-preview-wrap { width: 104px; height: 78px; }
       .gesture-banner { font-size: 12px; padding: 10px 14px; }
     }
   </style>
@@ -395,13 +378,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <canvas id="scene"></canvas>
   <video id="camVideo" playsinline webkit-playsinline="true" autoplay muted></video>
 
-  <!-- 手机/桌面一键开启手势提示条 -->
   <div class="gesture-banner" id="gestureBanner">
     <svg class="svg-ico" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
-    <span id="gestureBannerText">点此授权摄像头，直接用手势控制圣诞树</span>
+    <span id="gestureBannerText">点此开启摄像头手势控制</span>
   </div>
 
-  <!-- 左上角标题与倒计时 -->
   <div class="hud-tl">
     <div class="brand-tag">
       <svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg>
@@ -418,7 +399,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- 右上角状态控制 -->
   <div class="hud-tr">
     <button class="pill-btn" id="scatterToggleBtn">
       <svg class="svg-ico" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
@@ -433,7 +413,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </button>
   </div>
 
-  <!-- 右侧悬浮竖向工具栏 -->
   <div class="hud-right-bar">
     <button class="dock-btn" id="replayBtn" title="重播聚合">
       <svg class="svg-ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
@@ -453,11 +432,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </button>
   </div>
 
-  <!-- 左下角状态栏 -->
   <div class="hud-bl">
     <div class="countdown-pill" id="modeStatusPill">
       <span class="status-dot" id="statusDot"></span>
-      <span id="modeStatusText">正在启动手势控制…</span>
+      <span id="modeStatusText">点下方按钮开启手势控制</span>
     </div>
     <button class="pill-btn" id="zenBtn">
       <svg class="svg-ico" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -465,10 +443,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </button>
   </div>
 
-  <!-- 右下角校准窗与提示 -->
   <div class="hud-br">
     <div class="cam-preview-wrap" id="camPreviewWrap">
-      <canvas id="camPreviewCanvas" width="140" height="105"></canvas>
+      <canvas id="camPreviewCanvas" width="136" height="102"></canvas>
+      <div class="cam-tag" id="camTag">镜头待机</div>
     </div>
     <div class="gesture-pills">
       <button class="gesture-chip" id="togglePreviewBtn">
@@ -479,7 +457,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- 回忆画廊弹窗 -->
   <div class="modal-backdrop" id="galleryModal">
     <div class="modal-card">
       <div class="modal-head">
@@ -495,7 +472,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- 定制祝福弹窗 -->
   <div class="modal-backdrop" id="greetingModal">
     <div class="modal-card" style="max-width: 400px;">
       <div class="modal-head">
@@ -528,7 +504,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       let W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
 
-      // 全平台兼容圆角矩形（替代不兼容旧版 iOS/微信的 ctx.roundRect）
       function drawRoundedRect(c, x, y, w, h, r) {
         const radius = Math.max(0, Math.min(r, w / 2, h / 2));
         c.beginPath();
@@ -544,7 +519,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         c.closePath();
       }
 
-      // 3D 状态
       let rotY = 0.25, targetRotY = 0.25;
       let pitch = 0.14, targetPitch = 0.14;
       let scatter = 0, targetScatter = 0;
@@ -552,13 +526,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       let isDragging = false, lastPtrX = 0, lastPtrY = 0, ptrDownX = 0, ptrDownY = 0;
       let autoRotate = true;
 
-      // 手势状态
       let handCursor = { active: false, x: 0, y: 0, pinch: false };
       let gestureEnabled = false;
-      let gestureEngine = "none";
+      let gestureEngine = "none"; // "mediapipe" | "local_cv" | "none"
       let gestureStream = null;
       let showPreview = false;
       let pendingGesture = "", pendingCount = 0, confirmedGesture = "";
+      let watchdogTimer = null;
 
       let toastTimer = null;
       function showToast(msg, duration = 2800) {
@@ -572,6 +546,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       function setModeStatus(text, isLive = false) {
         document.getElementById("modeStatusText").textContent = text;
         document.getElementById("statusDot").classList.toggle("live", isLive || gestureEnabled);
+      }
+
+      function setPreviewOpen(open) {
+        showPreview = open;
+        document.getElementById("camPreviewWrap").classList.toggle("open", open);
+        document.getElementById("togglePreviewBtn").classList.toggle("active", open);
       }
 
       function loadGreetingFromHash() {
@@ -610,7 +590,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       setInterval(updateCountdown, 1000);
       updateCountdown();
 
-      // 内置 5 张全平台兼容拍立得插画卡片（无 roundRect / 无 ctx.filter）
       function makeDefaultPhoto(kind, caption) {
         const c = document.createElement("canvas");
         c.width = 240; c.height = 240;
@@ -1032,7 +1011,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         requestAnimationFrame(animate);
       }
 
-      // 鼠标/触控拖拽旋转 & 点击照片放大
+      // 鼠标/触控兜底交互
       canvas.addEventListener("pointerdown", (e) => {
         isDragging = true; lastPtrX = ptrDownX = e.clientX; lastPtrY = ptrDownY = e.clientY;
       });
@@ -1076,18 +1055,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       function applyStableGesture(gType, cursorX, cursorY) {
         if (gType === pendingGesture) pendingCount++;
         else { pendingGesture = gType; pendingCount = 1; }
-        if (pendingCount < 3 || gType === confirmedGesture) return;
+        if (pendingCount < 2 || gType === confirmedGesture) return;
         confirmedGesture = gType;
 
         const badge = document.getElementById("gestureLiveBadge");
+        const camTag = document.getElementById("camTag");
         if (gType === "OPEN") {
           focusedPhotoIdx = -1;
           setScatterState(true, "手势：张开五指 · 粒子散开");
           badge.textContent = "已识别：张开散开"; badge.classList.add("active");
+          camTag.textContent = "张开 · 散开";
         } else if (gType === "FIST") {
           focusedPhotoIdx = -1;
           setScatterState(false, "手势：握拳 · 聚合圣诞树");
           badge.textContent = "已识别：握拳聚合"; badge.classList.add("active");
+          camTag.textContent = "握拳 · 聚合";
         } else if (gType === "PINCH") {
           let best = 0, bestD = Infinity;
           photoNodes.forEach((n, i) => {
@@ -1097,10 +1079,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           focusedPhotoIdx = best;
           setModeStatus("手势：捏合 · 放大回忆照片", true);
           badge.textContent = "已识别：捏合看图"; badge.classList.add("active");
+          camTag.textContent = "捏合 · 看图";
         }
       }
 
-      // ======================== 移动端优化双引擎手势识别 ========================
+      // ======================== 手机端深度优化双引擎手势识别 ========================
       function loadScriptWithTimeout(src, ms = 4500) {
         return new Promise((resolve, reject) => {
           if (document.querySelector(`script[src="${src}"]`)) return resolve();
@@ -1114,72 +1097,129 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       async function loadMediaPipeHands() {
+        const ver = "0.4.1675469240";
         const mirrors = [
-          "https://cdn.jsdelivr.net/npm/@mediapipe/hands/",
-          "https://fastly.jsdelivr.net/npm/@mediapipe/hands/",
-          "https://unpkg.com/@mediapipe/hands/"
+          `https://cdn.jsdelivr.net/npm/@mediapipe/hands@${ver}/`,
+          `https://fastly.jsdelivr.net/npm/@mediapipe/hands@${ver}/`,
+          `https://unpkg.com/@mediapipe/hands@${ver}/`
         ];
-        // 并行抢 2.5 秒，谁先成就用谁，不再一个一个等 12 秒
-        const attempts = mirrors.map(async (base) => { await loadScriptWithTimeout(base + "hands.js", 2500); if (window.Hands) return base; throw new Error("no Hands"); });
-        try { return await Promise.any(attempts); } catch (_) { return null; }
+        for (const base of mirrors) {
+          try {
+            await loadScriptWithTimeout(base + "hands.js", 3800);
+            if (window.Hands) return base;
+          } catch (_) {}
+        }
+        return null;
       }
 
+      // 任意角度通用手势判断（基于指尖到手腕距离 vs 关节到手腕距离，不再要求手指必须垂直朝上）
       function classifyMediaPipeHand(lm) {
-        const tipIds = [8, 12, 16, 20], pipIds = [6, 10, 14, 18];
+        const wrist = lm[0];
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const palmSize = Math.max(0.05, dist(wrist, lm[9]));
+
+        // 捏合判断（按手掌尺寸归一化，远近都能稳稳识别）
+        const pinchRatio = dist(lm[4], lm[8]) / palmSize;
+        if (pinchRatio < 0.36) return "PINCH";
+
+        const tipIds = [8, 12, 16, 20];
+        const pipIds = [6, 10, 14, 18];
         let extended = 0;
         for (let i = 0; i < 4; i++) {
-          if (lm[tipIds[i]].y < lm[pipIds[i]].y - 0.02) extended++;
+          if (dist(lm[tipIds[i]], wrist) > dist(lm[pipIds[i]], wrist) * 1.12) {
+            extended++;
+          }
         }
-        const pinchDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
-        if (pinchDist < 0.062) return "PINCH";
         if (extended >= 4) return "OPEN";
         if (extended <= 1) return "FIST";
         return "MOVE";
       }
 
+      // 升级版离线纯本地动作手势引擎（不依赖外网 CDN / WASM，手机离线秒开即用）
       function startLocalVisionFallback(video) {
+        if (!gestureEnabled || gestureEngine === "local_cv") return;
+        clearTimeout(watchdogTimer);
         gestureEngine = "local_cv";
-        const work = document.createElement("canvas");
-        work.width = 80; work.height = 60;
-        const wctx = work.getContext("2d", { willReadFrequently: true });
-        let prevFrame = null, smoothX = 0.5, smoothY = 0.5;
-        let lastTick = 0;
 
-        setModeStatus("离线手势已就绪：挥手旋转 · 贴近张开散开 · 收拳聚合", true);
-        showToast("已切换离线手势引擎，挥手或靠近镜头试试");
+        const work = document.createElement("canvas");
+        work.width = 96; work.height = 72;
+        const wctx = work.getContext("2d", { willReadFrequently: true });
+        let prevGray = null;
+        let smoothX = 0.5, smoothY = 0.5;
+        let lastTick = 0;
+        let activeBurst = 0;
+        let quietFrames = 0;
+
+        document.getElementById("camTag").textContent = "离线手势模式";
+        setModeStatus("离线手势已就绪：挥手旋转 · 大幅挥动散开 · 停手聚合", true);
+        showToast("已切换离线极速手势模式：对着镜头挥手试试");
 
         function loop(now) {
           if (!gestureEnabled || gestureEngine !== "local_cv") return;
-          if (now - lastTick >= 60 && video.readyState >= 2 && video.videoWidth > 0) {
+          if (now - lastTick >= 55 && video.readyState >= 2 && video.videoWidth > 0) {
             lastTick = now;
-            wctx.save(); wctx.scale(-1, 1); wctx.drawImage(video, -80, 0, 80, 60); wctx.restore();
+            wctx.save(); wctx.scale(-1, 1); wctx.drawImage(video, -96, 0, 96, 72); wctx.restore();
+
             if (showPreview) {
-              pctx.save(); pctx.scale(-1, 1); pctx.drawImage(video, -140, 0, 140, 105); pctx.restore();
+              pctx.save(); pctx.scale(-1, 1); pctx.drawImage(video, -136, 0, 136, 102); pctx.restore();
             }
-            const img = wctx.getImageData(0, 0, 80, 60).data;
-            let motionCount = 0, sumX = 0, sumY = 0, skinCount = 0;
-            if (prevFrame) {
-              for (let y = 0; y < 60; y += 2) {
-                for (let x = 0; x < 80; x += 2) {
-                  const idx = (y * 80 + x) * 4;
-                  const r = img[idx], g = img[idx + 1], b = img[idx + 2];
-                  const diff = Math.abs(r - prevFrame[idx]) + Math.abs(g - prevFrame[idx + 1]) + Math.abs(b - prevFrame[idx + 2]);
-                  if (r > 95 && g > 40 && b > 20 && r > g && r > b && Math.abs(r - g) > 15) skinCount++;
-                  if (diff > 45) { motionCount++; sumX += x; sumY += y; }
+
+            const data = wctx.getImageData(0, 0, 96, 72).data;
+            const gray = new Uint8Array(96 * 72);
+            let motionCount = 0, sumX = 0, sumY = 0;
+
+            for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+              const g = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+              gray[p] = g;
+              if (prevGray) {
+                if (Math.abs(g - prevGray[p]) > 22) {
+                  motionCount++;
+                  sumX += p % 96;
+                  sumY += (p / 96) | 0;
                 }
               }
             }
-            prevFrame = new Uint8ClampedArray(img);
-            const skinRatio = skinCount / 1200;
-            if (motionCount > 14) {
-              smoothX = lerp(smoothX, (sumX / motionCount) / 80, 0.35);
-              smoothY = lerp(smoothY, (sumY / motionCount) / 60, 0.35);
-              handCursor.active = true; handCursor.x = smoothX * W; handCursor.y = smoothY * H; handCursor.pinch = false;
-              targetRotY += (smoothX - 0.5) * 0.12;
-              if (skinRatio > 0.24) applyStableGesture("OPEN", handCursor.x, handCursor.y);
-              else if (skinRatio > 0.05 && skinRatio < 0.14) applyStableGesture("FIST", handCursor.x, handCursor.y);
+            prevGray = gray;
+
+            const motionRatio = motionCount / (96 * 72);
+            if (motionRatio > 0.015) {
+              quietFrames = 0;
+              const cx = (sumX / motionCount) / 96;
+              const cy = (sumY / motionCount) / 72;
+              smoothX = lerp(smoothX, cx, 0.35);
+              smoothY = lerp(smoothY, cy, 0.35);
+              handCursor.active = true;
+              handCursor.x = smoothX * W;
+              handCursor.y = smoothY * H;
+              handCursor.pinch = false;
+
+              targetRotY += (smoothX - 0.5) * 0.14;
+              targetPitch = lerp(targetPitch, (smoothY - 0.5) * 0.5, 0.12);
+
+              if (showPreview) {
+                pctx.fillStyle = "#4ade80";
+                pctx.beginPath();
+                pctx.arc(smoothX * 136, smoothY * 102, 5, 0, Math.PI * 2);
+                pctx.fill();
+              }
+
+              // 大幅挥手/张开靠近镜头 -> 散开星空
+              if (motionRatio > 0.11) {
+                activeBurst++;
+                if (activeBurst >= 3) {
+                  applyStableGesture("OPEN", handCursor.x, handCursor.y);
+                }
+              } else {
+                activeBurst = Math.max(0, activeBurst - 1);
+              }
             } else {
+              activeBurst = 0;
+              quietFrames++;
               handCursor.active = false;
+              // 停手静止约 1.2 秒 -> 自动聚拢回圣诞树
+              if (quietFrames === 22 && targetScatter > 0.5) {
+                applyStableGesture("FIST", W * 0.5, H * 0.5);
+              }
             }
           }
           requestAnimationFrame(loop);
@@ -1194,17 +1234,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           if (isWeChat) {
-            setModeStatus("微信内限制摄像头 · 点右上角「…」在浏览器中打开");
-            showToast("请点微信右上角「…」选择在 Safari/默认浏览器中打开以使用手势", 4500);
+            setModeStatus("微信内不支持摄像头 · 点右上角「…」在浏览器打开");
+            showToast("微信内限制摄像头，请点右上角「…」在系统浏览器打开", 4500);
           } else {
-            setModeStatus("当前浏览器不支持摄像头 · 可直接触控旋转/点照片");
+            setModeStatus("当前浏览器不支持摄像头 · 可直接触控旋转");
           }
           return;
         }
 
         try {
           const video = document.getElementById("camVideo");
-          // 手机端先用基础前置摄像头约束，兼容性最高
           gestureStream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 } },
             audio: false
@@ -1217,10 +1256,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           banner.classList.remove("show");
           gestureEnabled = true;
           btn.classList.add("active");
-          setModeStatus("摄像头已开启，正在加载手势识别…", true);
+          // 手机端自动展开迷你校准窗，立刻能看到镜头是否正常出图
+          if (isMobile) setPreviewOpen(true);
+
+          document.getElementById("camTag").textContent = "加载模型中…";
+          setModeStatus("摄像头已开启，正在加载手势模型（约 3~6 秒）…", true);
+
+          // 立即在校准窗先画出实时画面，避免用户以为卡死
+          const mpInputCanvas = document.createElement("canvas");
+          mpInputCanvas.width = 256;
+          mpInputCanvas.height = 192;
+          const mpCtx = mpInputCanvas.getContext("2d");
+
+          // 首帧看门狗：7 秒内若 MediaPipe 没吐出第 1 帧结果，自动切离线手势引擎
+          let gotFirstResult = false;
+          clearTimeout(watchdogTimer);
+          watchdogTimer = setTimeout(() => {
+            if (gestureEnabled && !gotFirstResult) {
+              startLocalVisionFallback(video);
+            }
+          }, 7000);
 
           const mirrorBase = await loadMediaPipeHands();
-          if (!gestureEnabled) return;
+          if (!gestureEnabled || gestureEngine === "local_cv") return;
 
           if (mirrorBase && window.Hands) {
             gestureEngine = "mediapipe";
@@ -1228,27 +1286,49 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             hands.setOptions({
               maxNumHands: 1,
               modelComplexity: 0,
-              minDetectionConfidence: 0.6,
-              minTrackingConfidence: 0.55
+              minDetectionConfidence: 0.5,
+              minTrackingConfidence: 0.5
             });
 
             hands.onResults((res) => {
               if (!gestureEnabled || gestureEngine !== "mediapipe") return;
-              if (showPreview && video.videoWidth > 0) {
-                pctx.save(); pctx.scale(-1, 1); pctx.drawImage(video, -140, 0, 140, 105); pctx.restore();
+              if (!gotFirstResult) {
+                gotFirstResult = true;
+                clearTimeout(watchdogTimer);
+                document.getElementById("camTag").textContent = "21点识别就绪";
+                setModeStatus("手势已就绪：张开散开 · 握拳聚合 · 捏合看图", true);
+                showToast("21 点手势识别已就绪！对着镜头伸手试试");
               }
-              const lm = res.multiHandLandmarks && res.multiHandLandmarks[0];
-              if (!lm) { handCursor.active = false; return; }
+
               if (showPreview) {
-                pctx.fillStyle = "#7bf0d2";
+                pctx.drawImage(mpInputCanvas, 0, 0, 136, 102);
+              }
+
+              const lm = res.multiHandLandmarks && res.multiHandLandmarks[0];
+              if (!lm) {
+                handCursor.active = false;
+                return;
+              }
+
+              // 在校准窗实时画出 21 个手部骨骼点（因为 mpInputCanvas 已镜像，直接用 pt.x）
+              if (showPreview) {
+                pctx.fillStyle = "#4ade80";
                 for (const pt of lm) {
-                  pctx.beginPath(); pctx.arc((1 - pt.x) * 140, pt.y * 105, 2.2, 0, Math.PI * 2); pctx.fill();
+                  pctx.beginPath();
+                  pctx.arc(pt.x * 136, pt.y * 102, 2.4, 0, Math.PI * 2);
+                  pctx.fill();
                 }
               }
-              const ix = (1 - lm[8].x) * W, iy = lm[8].y * H;
-              handCursor.active = true; handCursor.x = ix; handCursor.y = iy;
-              targetRotY += (1 - lm[9].x - 0.5) * 0.085;
-              targetPitch = lerp(targetPitch, (lm[9].y - 0.5) * 0.55, 0.12);
+
+              const ix = lm[8].x * W;
+              const iy = lm[8].y * H;
+              handCursor.active = true;
+              handCursor.x = ix;
+              handCursor.y = iy;
+
+              targetRotY += (lm[9].x - 0.5) * 0.09;
+              targetPitch = lerp(targetPitch, (lm[9].y - 0.5) * 0.55, 0.14);
+
               const gType = classifyMediaPipeHand(lm);
               handCursor.pinch = gType === "PINCH";
               if (gType === "OPEN" || gType === "FIST" || gType === "PINCH") {
@@ -1256,26 +1336,35 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               }
             });
 
-            setModeStatus("手势已就绪：张开散开 · 握拳聚合 · 捏合看图", true);
-            showToast("手势控制已开启！对着镜头张开手掌试试");
-
-            // 移动端节流至 ~15fps 且严格校验 videoWidth > 0，防止 iOS/安卓卡顿崩溃
             let busy = false;
             let lastSent = 0;
-            const minGap = isMobile ? 65 : 33;
+            const minGap = isMobile ? 70 : 35;
+
             async function pump(now) {
               if (!gestureEnabled || gestureEngine !== "mediapipe") return;
-              if (!busy && now - lastSent >= minGap && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
-                busy = true;
-                lastSent = now;
-                try { await hands.send({ image: video }); }
-                catch (_) {
-                  // 若 WASM 在手机上异常，自动切到本地视觉引擎
-                  busy = false;
-                  startLocalVisionFallback(video);
-                  return;
+              if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+                // 先把摄像头画面镜像绘制到离屏 Canvas（彻底解决 iOS Safari 直接传 video 黑帧问题）
+                mpCtx.save();
+                mpCtx.scale(-1, 1);
+                mpCtx.drawImage(video, -256, 0, 256, 192);
+                mpCtx.restore();
+
+                if (!gotFirstResult && showPreview) {
+                  pctx.drawImage(mpInputCanvas, 0, 0, 136, 102);
                 }
-                busy = false;
+
+                if (!busy && now - lastSent >= minGap) {
+                  busy = true;
+                  lastSent = now;
+                  try {
+                    await hands.send({ image: mpInputCanvas });
+                  } catch (_) {
+                    busy = false;
+                    startLocalVisionFallback(video);
+                    return;
+                  }
+                  busy = false;
+                }
               }
               requestAnimationFrame(pump);
             }
@@ -1286,15 +1375,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         } catch (err) {
           if (isAutoAttempt) {
             banner.classList.add("show");
-            if (isWeChat) {
-              document.getElementById("gestureBannerText").textContent = "点此授权手势（微信若无效请右上角用浏览器打开）";
-            }
-            setModeStatus("点下方按钮授权摄像头 · 现可直接触控旋转/点照片");
+            setModeStatus("点下方按钮开启手势 · 现可直接触控旋转");
           } else {
             if (isWeChat) {
-              showToast("微信内置浏览器限制摄像头，请点右上角「…」在系统浏览器中打开", 4500);
+              showToast("微信内置浏览器拦截了摄像头，请点右上角「…」在系统浏览器中打开", 4500);
             } else {
-              showToast("未能开启摄像头，请检查浏览器摄像头权限设置", 3500);
+              showToast(`摄像头启动失败（${err && err.name ? err.name : "权限被拒"}），请检查浏览器权限`, 4000);
             }
             setModeStatus("未授权摄像头 · 可直接触控旋转/点照片");
           }
@@ -1302,8 +1388,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       function stopGestureControl() {
+        clearTimeout(watchdogTimer);
         gestureEnabled = false; gestureEngine = "none"; handCursor.active = false; confirmedGesture = "";
         document.getElementById("gestureBtn").classList.remove("active");
+        document.getElementById("camTag").textContent = "已暂停";
         if (gestureStream) { gestureStream.getTracks().forEach((tr) => tr.stop()); gestureStream = null; }
         setModeStatus("已暂停手势 · 点右侧「手势」可重新开启", false);
       }
@@ -1312,11 +1400,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (gestureEnabled) stopGestureControl(); else startGestureControl(false);
       });
       document.getElementById("gestureBanner").addEventListener("click", () => startGestureControl(false));
-      document.getElementById("togglePreviewBtn").addEventListener("click", () => {
-        showPreview = !showPreview;
-        document.getElementById("camPreviewWrap").classList.toggle("open", showPreview);
-        document.getElementById("togglePreviewBtn").classList.toggle("active", showPreview);
-      });
+      document.getElementById("togglePreviewBtn").addEventListener("click", () => setPreviewOpen(!showPreview));
 
       document.getElementById("scatterToggleBtn").addEventListener("click", () => {
         setScatterState(targetScatter < 0.5, targetScatter < 0.5 ? "散开星空 · 点击照片可放大" : "聚合圣诞树");
@@ -1334,7 +1418,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         else document.exitFullscreen?.().catch(() => {});
       });
 
-      // 合成八音盒音乐
       let audioCtx = null, musicPlaying = false, musicTimer = null, noteIdx = 0;
       const melody = [
         [330,0.35],[330,0.35],[330,0.7],[330,0.35],[330,0.35],[330,0.7],
@@ -1372,7 +1455,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
       });
 
-      // 回忆画廊照片上传
       function renderGalleryGrid() {
         const grid = document.getElementById("galleryGrid");
         grid.innerHTML = "";
@@ -1442,19 +1524,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       window.addEventListener("resize", resize);
-      if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
       initSceneObjects();
       loadGreetingFromHash();
       resize();
       requestAnimationFrame(animate);
 
-      // 桌面端自动拉起摄像头；手机端因 iOS/Android 安全策略必须由用户轻点触发，直接展示底部醒目一键按钮
       if (isMobile) {
         document.getElementById("gestureBanner").classList.add("show");
         if (isWeChat) {
-          document.getElementById("gestureBannerText").textContent = "点此开启手势（微信内建议右上角用浏览器打开）";
+          document.getElementById("gestureBannerText").textContent = "微信请点右上角「…」用浏览器打开再点此开手势";
         }
-        setModeStatus("点下方按钮开启手势 · 现已支持单指拖拽与点击照片");
+        setModeStatus("点下方按钮开启手势 · 支持拖拽与点击照片");
       } else {
         setTimeout(() => startGestureControl(true), 450);
       }
@@ -1493,20 +1573,16 @@ class TreeHandler(http.server.BaseHTTPRequestHandler):
 def export_html(output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(HTML_TEMPLATE, encoding="utf-8")
-    print(f"已导出移动端兼容版网页: {output_path.resolve()}")
+    print(f"已导出手机手势深度修复版网页: {output_path.resolve()}")
 
 
 def serve(host: str, port: int, open_browser: bool) -> None:
     socketserver.TCPServer.allow_reuse_address = True
     with socketserver.TCPServer((host, port), TreeHandler) as httpd:
         local_url = f"http://127.0.0.1:{port}"
-        print("=" * 60)
-        print("  Aurora Noël · 3D 粒子圣诞树（移动端兼容修复版）已启动")
-        print(f"  本机访问：{local_url}")
+        print(f"Aurora Noël 3D 粒子圣诞树已启动：{local_url}")
         if host == "0.0.0.0":
-            print(f"  局域网地址：http://{get_lan_ip()}:{port}")
-        print("  按 Ctrl+C 停止服务")
-        print("=" * 60)
+            print(f"局域网地址：http://{get_lan_ip()}:{port}")
         if open_browser:
             threading.Timer(0.4, lambda: webbrowser.open(local_url)).start()
         try:
@@ -1516,11 +1592,11 @@ def serve(host: str, port: int, open_browser: bool) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Aurora Noël 3D 粒子圣诞树（移动端兼容版）")
-    parser.add_argument("--host", default="127.0.0.1", help="监听地址")
-    parser.add_argument("--port", type=int, default=8000, help="监听端口")
-    parser.add_argument("--no-browser", action="store_true", help="启动时不自动打开浏览器")
-    parser.add_argument("--export", metavar="FILE", help="导出独立 HTML 文件")
+    parser = argparse.ArgumentParser(description="Aurora Noël 3D 粒子圣诞树（手机手势深度修复版）")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--export", metavar="FILE")
     args = parser.parse_args()
     if args.export:
         export_html(Path(args.export))
